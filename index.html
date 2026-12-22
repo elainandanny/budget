@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.4" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.5" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -77,81 +77,16 @@
 <div id="tab-finance" class="panel top-panel active">
       <div class="finance-shell">
         <div id="finance-dashboard" class="finance-panel active">
-          <!-- Hero: left to spend + pace (rendered by financeRenderDashboard) -->
-          <div id="finance-metrics" class="hero-card"></div>
-          <div id="finance-week"></div>
+          <!-- One card: the month's number, this week, and today -->
+          <div class="home-card">
+            <div id="finance-metrics" class="hero"></div>
+            <div id="finance-week"></div>
+          </div>
           <div id="finance-recaps"></div>
-
-          <details class="dash-section" data-key="categories" open>
-            <summary><span class="section-title">Where it went</span></summary>
+          <section class="home-section">
+            <div class="section-head"><span class="section-title">Where it went</span></div>
             <div class="category-list" id="finance-category-breakdown"></div>
-          </details>
-
-          <details class="dash-section" data-key="charts" ontoggle="if(this.open) financeRenderCharts()">
-            <summary><span class="section-title">Charts</span></summary>
-            <div class="chart-title-row">
-              <div class="metric-sub">Spending over time</div>
-              <select class="form-select inline-control pill-select" id="finance-chart-time-view" onchange="financeRenderCharts()">
-                <option value="week">Week</option>
-                <option value="month" selected>Month</option>
-                <option value="year">Year</option>
-              </select>
-            </div>
-            <div class="chart-wrap"><canvas id="finance-chart-spending"></canvas></div>
-            <div class="metric-sub" style="margin-top:14px;">By category</div>
-            <div class="chart-wrap"><canvas id="finance-chart-category"></canvas></div>
-          </details>
-
-          <details class="dash-section calendar-card" data-key="calendar">
-            <summary><span class="section-title">Calendar</span></summary>
-            <div class="calendar-head">
-              <button class="sticky-month-btn" type="button" onclick="financeChangeCalendarMonth(-1)" aria-label="Previous month">‹</button>
-              <div class="calendar-month-title" id="finance-calendar-month-title"></div>
-              <button class="sticky-month-btn" type="button" onclick="financeChangeCalendarMonth(1)" aria-label="Next month">›</button>
-            </div>
-            <div class="calendar-grid" id="finance-calendar-grid"></div>
-            <div class="calendar-details" id="finance-calendar-details"></div>
-          </details>
-
-          <details class="dash-section" data-key="filters" id="finance-dashboard-filter-card">
-            <summary><span class="section-title">Filters</span><span class="filter-count hidden" id="finance-filter-count"></span></summary>
-            <div class="filter-grid finance-filter-grid">
-              <div class="form-group">
-                <label class="form-label">Category</label>
-                <select class="form-select" id="fin-filter-category" onchange="financeRenderDashboard()"></select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Merchant</label>
-                <select class="form-select" id="fin-filter-merchant" onchange="financeRenderDashboard()"></select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Payment</label>
-                <select class="form-select" id="fin-filter-payment" onchange="financeRenderDashboard()">
-                  <option value="">All payments</option>
-                  <option value="credit">Credit Card</option>
-                  <option value="debit">Debit Card</option>
-                  <option value="cash">Cash</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Type</label>
-                <select class="form-select" id="fin-filter-type" onchange="financeRenderDashboard()">
-                  <option value="">All types</option>
-                  <option value="expense">Expenses only</option>
-                  <option value="return">Returns only</option>
-                </select>
-              </div>
-              <div class="form-group date-range-group">
-                <label class="form-label">Month range</label>
-                <div class="range-grid">
-                  <input class="form-input" type="month" id="fin-filter-month-start" onchange="financeRenderDashboard()" aria-label="Start month" />
-                  <input class="form-input" type="month" id="fin-filter-month-end" onchange="financeRenderDashboard()" aria-label="End month" />
-                </div>
-              </div>
-              <button class="small-btn" type="button" onclick="financeClearDashboardFilters()">Clear filters</button>
-            </div>
-          </details>
+          </section>
         </div>
 
         <div id="finance-add" class="finance-panel">
@@ -164,8 +99,13 @@
             </div>
             <div id="finance-expense-form">
               <!-- Step 1: Date + Merchant (always visible) -->
+              <label class="date-pill" title="Change date">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+                <span id="fin-date-label">Today</span>
+                <svg class="date-pill-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+                <input type="date" id="fin-date" aria-label="Date" onchange="financeUpdateDateLabel()" onclick="try{this.showPicker()}catch(e){}">
+              </label>
               <div class="form-row">
-                <div class="form-group"><label class="form-label">Date</label><input class="form-input" type="date" id="fin-date"></div>
                 <div class="form-group">
                   <label class="form-label">Merchant</label>
                   <input class="form-input" id="fin-store" list="finance-store-options" placeholder="Costco, Target, Amazon"
@@ -292,13 +232,23 @@
               <div class="btn-row"><button class="save-btn" type="button" onclick="financeSaveIncome()">Save income</button><span class="save-msg" id="fin-income-msg"></span></div>
             </div>
           </div>
-          <div class="chart-card" id="finance-recent-card">
-            <div class="filter-header"><div class="section-title">Recently added</div><button class="small-btn filter-toggle" id="finance-recent-toggle-btn" type="button" onclick="financeToggleRecent()">Hide</button></div>
-            <div class="finance-recent-body" id="finance-recent-list"></div>
-          </div>
         </div>
 
         <div id="finance-history" class="finance-panel">
+          <div class="seg-toggle history-view-toggle" role="group" aria-label="History view">
+            <button class="seg-btn active" id="history-view-list" type="button" onclick="historySetView('list')">List</button>
+            <button class="seg-btn" id="history-view-calendar" type="button" onclick="historySetView('calendar')">Calendar</button>
+          </div>
+          <div id="history-calendar" class="history-calendar hidden">
+            <div class="calendar-head">
+              <button class="sticky-month-btn" type="button" onclick="financeChangeCalendarMonth(-1)" aria-label="Previous month">‹</button>
+              <div class="calendar-month-title" id="finance-calendar-month-title"></div>
+              <button class="sticky-month-btn" type="button" onclick="financeChangeCalendarMonth(1)" aria-label="Next month">›</button>
+            </div>
+            <div class="calendar-grid" id="finance-calendar-grid"></div>
+            <div class="calendar-details" id="finance-calendar-details"></div>
+          </div>
+          <div id="history-list-view">
           <div class="history-toolbar">
             <label class="search-field">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -324,15 +274,23 @@
 
           <div class="summary-line" id="finance-history-summary"></div>
           <div class="tx-list" id="finance-history-list"></div>
+          </div>
         </div>
 
         <div id="finance-budgets" class="finance-panel">
-          <div class="chart-grid">
-            <div class="chart-card"><div class="section-title">Monthly spending limit</div><div id="finance-budget-overview"></div><div class="form-row"><div class="form-group"><label class="form-label">Set monthly limit</label><input class="form-input" type="number" step="1" id="fin-budget-input" placeholder="3500"></div><div class="form-group align-end"><button class="save-btn" type="button" onclick="financeSaveBudgetLimit()">Save limit</button></div></div><span class="save-msg" id="fin-budget-msg"></span></div>
-            <div class="chart-card"><div class="section-title">Income this month</div><div id="finance-income-summary-bar"></div><div class="income-list" id="finance-income-list"></div></div>
+<div class="chart-card"><div class="section-title">Monthly limit</div><div id="finance-budget-overview"></div><details class="cat-budget-edit limit-edit"><summary class="small-btn">Change limit</summary><div class="form-row"><div class="form-group"><label class="form-label" for="fin-budget-input">Monthly limit</label><input class="form-input" type="number" step="1" inputmode="numeric" id="fin-budget-input" placeholder="3500"></div><div class="form-group align-end"><button class="save-btn" type="button" onclick="financeSaveBudgetLimit()">Save limit</button></div></div></details><span class="save-msg" id="fin-budget-msg"></span></div>
+          <div class="chart-card" id="finance-category-budget-card"><div class="section-title">Category budgets</div><div class="category-budget-body"><div class="ring-grid" id="finance-category-rings"></div><details class="cat-budget-edit" id="finance-category-budget-edit"><summary class="small-btn" onclick="this.parentElement.dataset.touched='1'">Edit category budgets</summary><div class="budget-list" id="finance-category-budgets"></div><button class="save-btn" type="button" onclick="financeSaveCategoryBudgets()">Save category budgets</button><span class="save-msg" id="fin-cat-budget-msg"></span></details></div></div>
+          <div class="list-group">
+            <button type="button" class="list-row" onclick="budgetsOpen('income')"><span class="list-row-label">Income this month</span><span class="list-row-value" id="budgets-row-income"></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button type="button" class="list-row" onclick="budgetsOpen('rec')"><span class="list-row-label">Smart recommendation</span><span class="list-row-value" id=""></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button type="button" class="list-row" onclick="budgetsOpen('goals')"><span class="list-row-label">Savings goals</span><span class="list-row-value" id="budgets-row-goals"></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button type="button" class="list-row" onclick="budgetsOpen('year')"><span class="list-row-label">Year at a glance</span><span class="list-row-value" id=""></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button type="button" class="list-row" onclick="budgetsOpen('charts')"><span class="list-row-label">Charts</span><span class="list-row-value" id=""></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
           </div>
-          <!-- Smart Budget Recommendation Card -->
-          <div class="chart-card" id="budget-rec-card">
+          <!-- Opened in the bottom sheet from the rows above -->
+          <div class="sheet-parking">
+            <div id="bsec-income" class="hidden"><div class="chart-card"><div class="section-title">Income this month</div><div id="finance-income-summary-bar"></div><div class="income-list" id="finance-income-list"></div></div></div>
+            <div id="bsec-rec" class="hidden"><div class="chart-card" id="budget-rec-card">
             <div class="filter-header" style="flex-wrap:wrap;gap:10px;">
               <div>
                 <div class="section-title">Smart budget recommendation</div>
@@ -360,12 +318,22 @@
               </div>
             </div>
             <div id="budget-rec-body"></div>
-          </div>
-
-          <div class="chart-card" id="finance-category-budget-card"><div class="filter-header"><div class="section-title">Category budgets</div><button class="small-btn filter-toggle" id="finance-category-budget-toggle-btn" type="button" onclick="financeToggleCategoryBudgetCard()">Hide</button></div><div class="category-budget-body"><div class="ring-grid" id="finance-category-rings"></div><details class="cat-budget-edit" id="finance-category-budget-edit"><summary class="small-btn" onclick="this.parentElement.dataset.touched='1'">Edit category budgets</summary><div class="budget-list" id="finance-category-budgets"></div><button class="save-btn" type="button" onclick="financeSaveCategoryBudgets()">Save category budgets</button><span class="save-msg" id="fin-cat-budget-msg"></span></details></div></div>
-          <div class="chart-grid">
-            <div class="chart-card"><div class="section-title">Savings goals</div><div id="finance-goals-list"></div><div id="finance-goal-form" class="goal-form hidden"><div class="form-row"><div class="form-group"><label class="form-label">Goal name</label><input class="form-input" id="fin-goal-name"></div><div class="form-group"><label class="form-label">Target</label><input class="form-input" type="number" step="1" id="fin-goal-target"></div></div><div class="form-row"><div class="form-group"><label class="form-label">Saved so far</label><input class="form-input" type="number" step="1" id="fin-goal-current"></div><div class="form-group"><label class="form-label">Target date</label><input class="form-input" type="date" id="fin-goal-date"></div></div><div class="btn-row"><button class="save-btn" type="button" onclick="financeSaveGoal()">Save goal</button><button class="small-btn" type="button" onclick="financeToggleGoalForm()">Cancel</button><span class="save-msg" id="fin-goal-msg"></span></div></div><button class="small-btn" type="button" onclick="financeToggleGoalForm()">+ New goal</button></div>
-            <div class="chart-card"><div class="section-title">Annual monthly spending</div><div class="heatmap-grid" id="finance-heatmap-grid"></div></div>
+          </div></div>
+            <div id="bsec-goals" class="hidden"><div class="chart-card"><div class="section-title">Savings goals</div><div id="finance-goals-list"></div><div id="finance-goal-form" class="goal-form hidden"><div class="form-row"><div class="form-group"><label class="form-label">Goal name</label><input class="form-input" id="fin-goal-name"></div><div class="form-group"><label class="form-label">Target</label><input class="form-input" type="number" step="1" id="fin-goal-target"></div></div><div class="form-row"><div class="form-group"><label class="form-label">Saved so far</label><input class="form-input" type="number" step="1" id="fin-goal-current"></div><div class="form-group"><label class="form-label">Target date</label><input class="form-input" type="date" id="fin-goal-date"></div></div><div class="btn-row"><button class="save-btn" type="button" onclick="financeSaveGoal()">Save goal</button><button class="small-btn" type="button" onclick="financeToggleGoalForm()">Cancel</button><span class="save-msg" id="fin-goal-msg"></span></div></div><button class="small-btn" type="button" onclick="financeToggleGoalForm()">+ New goal</button></div></div>
+            <div id="bsec-year" class="hidden"><div class="chart-card"><div class="section-title">Annual monthly spending</div><div class="heatmap-grid" id="finance-heatmap-grid"></div></div></div>
+            <div id="bsec-charts" class="hidden"><div class="chart-card">
+            <div class="chart-title-row">
+              <div class="metric-sub">Spending over time</div>
+              <select class="form-select inline-control pill-select" id="finance-chart-time-view" onchange="financeRenderCharts()">
+                <option value="week">Week</option>
+                <option value="month" selected>Month</option>
+                <option value="year">Year</option>
+              </select>
+            </div>
+            <div class="chart-wrap"><canvas id="finance-chart-spending"></canvas></div>
+            <div class="metric-sub" style="margin-top:14px;">By category</div>
+            <div class="chart-wrap"><canvas id="finance-chart-category"></canvas></div>
+            </div></div>
           </div>
         </div>
 
@@ -861,6 +829,16 @@
       <div class="sheet-foot"><span class="sync-dot" aria-hidden="true"></span><span data-sync-status>Checking sync…</span></div>
     </div>
 
+    <!-- Shared bottom sheet: details open here instead of expanding the page -->
+    <div class="sheet-backdrop hidden" id="app-sheet-backdrop" onclick="appSheetClose()"></div>
+    <div class="app-sheet hidden" id="app-sheet" role="dialog" aria-modal="true" aria-labelledby="app-sheet-title">
+      <div class="app-sheet-grip" aria-hidden="true"></div>
+      <div class="app-sheet-head">
+        <div class="app-sheet-title" id="app-sheet-title"></div>
+        <button class="icon-btn app-sheet-close" type="button" onclick="appSheetClose()" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="app-sheet-body" id="app-sheet-body"></div>
+    </div>
   </div><!-- /app-view -->
 </div><!-- /app -->
 
@@ -3681,7 +3659,7 @@ function financeRenderCalendar(){
   const grid = document.getElementById('finance-calendar-grid');
   const details = document.getElementById('finance-calendar-details');
   if(!title || !grid || !details) return;
-  const data = financeDashboardTransactions();
+  const data = financeAllTransactions();
   if(!data.length){
     title.textContent = 'No transactions';
     grid.innerHTML = '';
@@ -7579,6 +7557,229 @@ function financeMarkFresh() {
     }
     return _load.apply(this, arguments);
   };
+})();
+
+// ── Shared bottom sheet ───────────────────────────────────
+// appSheetOpen({ title, html }) shows content; appSheetOpen({ title, node }) moves an
+// existing section in (its render functions keep working) and puts it back on close.
+let _appSheetMoved = null, _appSheetOnClose = null;
+function appSheetOpen({ title = '', html = '', node = null, onOpen = null, onClose = null } = {}) {
+  appSheetClose(true);
+  navCloseSheets();
+  const sheet = document.getElementById('app-sheet'), body = document.getElementById('app-sheet-body');
+  if (!sheet || !body) return;
+  document.getElementById('app-sheet-title').textContent = title;
+  body.innerHTML = '';
+  if (node) {
+    const ph = document.createComment('sheet-placeholder');
+    node.parentNode.insertBefore(ph, node);
+    body.appendChild(node);
+    node.classList.remove('hidden');
+    _appSheetMoved = { node, ph };
+  } else {
+    body.innerHTML = html;
+  }
+  _appSheetOnClose = onClose;
+  sheet.classList.remove('hidden', 'closing');
+  document.getElementById('app-sheet-backdrop')?.classList.remove('hidden');
+  document.body.classList.add('sheet-open');
+  body.scrollTop = 0;
+  if (onOpen) requestAnimationFrame(() => onOpen(body));
+  setTimeout(() => sheet.querySelector('.app-sheet-close')?.focus({ preventScroll: true }), 50);
+}
+function appSheetClose(instant) {
+  const sheet = document.getElementById('app-sheet');
+  if (!sheet || sheet.classList.contains('hidden')) return;
+  const finish = () => {
+    sheet.classList.add('hidden'); sheet.classList.remove('closing');
+    sheet.style.transform = '';
+    document.getElementById('app-sheet-backdrop')?.classList.add('hidden');
+    document.body.classList.remove('sheet-open');
+    if (_appSheetMoved) {
+      const { node, ph } = _appSheetMoved;
+      node.classList.add('hidden');
+      ph.parentNode?.insertBefore(node, ph); ph.remove();
+      _appSheetMoved = null;
+    }
+    document.getElementById('app-sheet-body').innerHTML = '';
+    const cb = _appSheetOnClose; _appSheetOnClose = null; cb && cb();
+  };
+  if (instant === true || !financeMotionOK()) return finish();
+  sheet.classList.add('closing');
+  setTimeout(finish, 180);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') appSheetClose(); });
+// Drag the sheet down by its top to close it
+(function () {
+  let y0 = null, dy = 0;
+  document.addEventListener('touchstart', e => {
+    if (!e.target.closest?.('.app-sheet-grip, .app-sheet-head')) return;
+    y0 = e.touches[0].clientY; dy = 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    const sheet = document.getElementById('app-sheet');
+    sheet.style.transition = 'none'; sheet.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (y0 === null) return;
+    const sheet = document.getElementById('app-sheet');
+    sheet.style.transition = ''; y0 = null;
+    if (dy > 90) appSheetClose(); else sheet.style.transform = '';
+  });
+})();
+
+// ── History: List / Calendar ──────────────────────────────
+function historySetView(view) {
+  const cal = view === 'calendar';
+  document.getElementById('history-calendar')?.classList.toggle('hidden', !cal);
+  document.getElementById('history-list-view')?.classList.toggle('hidden', cal);
+  document.getElementById('history-view-list')?.classList.toggle('active', !cal);
+  document.getElementById('history-view-calendar')?.classList.toggle('active', cal);
+  try { localStorage.setItem('history-view', view); } catch (e) {}
+  if (cal) financeRenderCalendar();
+}
+financeChangeCalendarMonth = function (delta) {
+  financeCalendarMonth = new Date(financeCalendarMonth.getFullYear(), financeCalendarMonth.getMonth() + delta, 1);
+  financeSelectedCalendarDate = '';
+  financeRenderCalendar();
+};
+(function () {
+  try { if (localStorage.getItem('history-view') === 'calendar') historySetView('calendar'); } catch (e) {}
+})();
+// Tapping a day in the week strip opens that day in History's calendar
+financeShowDay = function (key) {
+  navGo('history');
+  financeCalendarMonth = new Date(key + 'T12:00:00');
+  financeSelectedCalendarDate = key;
+  historySetView('calendar');
+};
+
+// ── Transaction details open in the sheet ─────────────────
+financeTxToggle = function (row) {
+  if (row.dataset.swiped === '1') { row.dataset.swiped = ''; return; }
+  const wrap = row.closest('.tx-row-wrap');
+  const t = financeAllTransactions().find(x => String(x.id) === String(wrap?.dataset.id));
+  const exp = wrap?.querySelector('.tx-expand');
+  if (!wrap || !exp) return;
+  const amt = row.querySelector('.tx-amt')?.outerHTML || '';
+  appSheetOpen({
+    title: t?.store || 'Transaction',
+    html: `<div class="tx-sheet-top">${amt}<div class="tx-sub">${row.querySelector('.tx-sub')?.innerHTML || ''}</div></div>
+           <div class="tx-sheet">${exp.innerHTML}</div>`
+  });
+};
+(function () {
+  const _edit = financeStartEditTransaction;
+  financeStartEditTransaction = function (id) {
+    appSheetClose(true);
+    const r = _edit.apply(this, arguments);
+    setTimeout(() => document.querySelector('.tx-edit')?.scrollIntoView({ behavior: financeMotionOK() ? 'smooth' : 'auto', block: 'start' }), 60);
+    return r;
+  };
+  const _ret = financeStartReturn;
+  financeStartReturn = function () { appSheetClose(true); return _ret.apply(this, arguments); };
+  const _del = softDeleteFinanceTx;
+  softDeleteFinanceTx = function () { appSheetClose(true); return _del.apply(this, arguments); };
+})();
+
+// ── Home recaps: one line each; details in the sheet ──────
+const financeRecapStore = {};
+financeRecapCard = function (id, title, lines, dismissible) {
+  financeRecapStore[id] = { title, lines, dismissible };
+  const first = lines[0] || '';
+  return `<button type="button" class="recap-row" onclick="financeOpenRecap('${id}')">
+      <span class="recap-row-title">${title}</span>
+      <span class="recap-row-text">${first}</span>
+      <svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>`;
+};
+function financeOpenRecap(id) {
+  const r = financeRecapStore[id];
+  if (!r) return;
+  appSheetOpen({
+    title: r.title,
+    html: `<div class="recap-sheet">${r.lines.map(l => `<p>${l}</p>`).join('')}</div>
+      ${r.dismissible ? `<button class="small-btn" type="button" onclick="financeDismissRecapFromSheet('${id}')">Hide until next ${id.startsWith('week') ? 'week' : 'month'}</button>` : ''}`
+  });
+}
+function financeDismissRecapFromSheet(id) {
+  try { localStorage.setItem('recap-dismissed', id); } catch (e) {}
+  appSheetClose();
+  financeRenderRecaps(financeDashboardFilterState());
+}
+
+// ── Where it went: top 3 on Home, everything in the sheet ──
+(function () {
+  const _cb = financeRenderCategoryBreakdown;
+  financeRenderCategoryBreakdown = function (txs) {
+    const el = document.getElementById('finance-category-breakdown');
+    if (el) el.dataset.expanded = '';
+    _cb.apply(this, arguments);
+    const btn = el?.querySelector('.show-all');
+    if (btn) btn.setAttribute('onclick', 'financeOpenAllCategories()');
+  };
+})();
+function financeOpenAllCategories() {
+  const txs = financeDashboardTransactions();
+  const totals = financeCategoryTotalsRaw(txs);
+  const rows = Object.entries(totals).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const sum = rows.reduce((a, [, v]) => a + v, 0);
+  appSheetOpen({
+    title: 'Where it went · ' + financeMonth.toLocaleDateString(undefined, { month: 'long' }),
+    html: `<div class="cat-rows">${rows.map(([id, amt]) => { const c = financeCat(id); return `
+      <button type="button" class="cat-line" onclick="appSheetClose(true); drilldownOpenCategory('${id}')">
+        <span class="tx-dot" style="background:${c.color}"></span>
+        <span class="cat-line-label">${escapeHtml(c.label)}</span>
+        <span class="cat-line-pct">${Math.round(amt / sum * 100)}%</span>
+        <span class="cat-line-amt">${financeFmt(amt)}</span>
+      </button>`; }).join('')}</div>`
+  });
+}
+
+// ── Budgets: short page, details in the sheet ─────────────
+const BUDGET_SECTIONS = {
+  income: { title: 'Income this month' },
+  rec: { title: 'Smart recommendation' },
+  goals: { title: 'Savings goals' },
+  year: { title: 'Year at a glance' },
+  charts: { title: 'Charts', onOpen: () => financeRenderCharts() },
+};
+function budgetsOpen(key) {
+  const sec = BUDGET_SECTIONS[key], node = document.getElementById('bsec-' + key);
+  if (!sec || !node) return;
+  appSheetOpen({ title: sec.title, node, onOpen: sec.onOpen });
+}
+(function () {
+  const _rb = financeRenderBudgets;
+  financeRenderBudgets = function () {
+    const r = _rb.apply(this, arguments);
+    const now = new Date();
+    const inc = financeIncomeTotal(financeForMonth(financeState.income, now.getFullYear(), now.getMonth()));
+    const ri = document.getElementById('budgets-row-income'); if (ri) ri.textContent = financeFmt(inc);
+    const rg = document.getElementById('budgets-row-goals'); if (rg) rg.textContent = financeState.goals.length ? String(financeState.goals.length) : '';
+    return r;
+  };
+})();
+
+// ── Add: date as a "Today ▾" pill ─────────────────────────
+function financeUpdateDateLabel() {
+  const el = document.getElementById('fin-date'), lab = document.getElementById('fin-date-label');
+  if (!el || !lab) return;
+  const v = el.value;
+  const today = toDateKey(new Date());
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  lab.textContent = !v || v === today ? 'Today' : v === toDateKey(y) ? 'Yesterday'
+    : new Date(v + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  el.closest('.date-pill')?.classList.toggle('not-today', !!v && v !== today);
+}
+(function () {
+  ['financeClearForm', 'financeSetTxType', 'financeInitUI'].forEach(name => {
+    const orig = window[name];
+    if (typeof orig !== 'function') return;
+    window[name] = function () { const r = orig.apply(this, arguments); financeUpdateDateLabel(); return r; };
+  });
 })();
 
 </script>
