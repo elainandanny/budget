@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.5" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.6" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -41,6 +41,9 @@
     </div>
     <span class="sync-pill" data-sync-status>Checking sync…</span>
   </div>
+
+  <!-- Page title (logged in) -->
+  <div class="page-head" id="page-head"><h1 class="page-title" id="page-title">Budget</h1></div>
 
   <!-- Month switcher (Home only) -->
   <div class="sticky-bar hidden" id="sticky-summary-bar">
@@ -90,8 +93,7 @@
         </div>
 
         <div id="finance-add" class="finance-panel">
-          <div class="form-card">
-            <div class="section-title">Transaction type</div>
+          <div class="form-card add-card">
             <div class="mode-toggle finance-transaction-toggle">
               <button class="mode-btn active" id="fin-mode-expense" type="button" onclick="financeSetTxType('expense')">Expense</button>
               <button class="mode-btn" id="fin-mode-return" type="button" onclick="financeSetTxType('return')">Return</button>
@@ -99,12 +101,19 @@
             </div>
             <div id="finance-expense-form">
               <!-- Step 1: Date + Merchant (always visible) -->
+              <div class="pill-row">
               <label class="date-pill" title="Change date">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
                 <span id="fin-date-label">Today</span>
                 <svg class="date-pill-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
                 <input type="date" id="fin-date" aria-label="Date" onchange="financeUpdateDateLabel()" onclick="try{this.showPicker()}catch(e){}">
               </label>
+              <label class="date-pill pay-pill" title="Payment method">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>
+                <select id="fin-payment" aria-label="Payment method"><option value="credit">Credit card</option><option value="debit">Debit card</option><option value="cash">Cash</option><option value="other">Other</option></select>
+                <svg class="date-pill-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+              </label>
+              </div>
               <div class="form-row">
                 <div class="form-group">
                   <label class="form-label">Merchant</label>
@@ -155,14 +164,13 @@
 
               <!-- Step 2: Amount + Payment (revealed after merchant) -->
               <div id="fin-step-amount" class="form-reveal hidden">
-                <div class="seg-toggle" role="group" aria-label="Entry mode">
+                <div class="seg-toggle seg-sm" role="group" aria-label="Entry mode">
                   <button class="seg-btn active" id="fin-entry-items" type="button" onclick="financeSetEntryMode('items')">Itemize</button>
                   <button class="seg-btn" id="fin-entry-total" type="button" onclick="financeSetEntryMode('total')">Just a total</button>
                 </div>
                 <input type="checkbox" id="fin-items-toggle" checked hidden />
                 <div class="form-row">
                   <div class="form-group" id="fin-total-group"><label class="form-label">Total amount</label><input class="form-input" type="number" step="0.01" inputmode="decimal" id="fin-total" oninput="financeUpdateTally(); financeProgressReveal()" placeholder="0.00"></div>
-                  <div class="form-group"><label class="form-label">Payment method</label><select class="form-select" id="fin-payment"><option value="credit">Credit Card</option><option value="debit">Debit Card</option><option value="cash">Cash</option><option value="other">Other</option></select></div>
                 </div>
               </div>
 
@@ -180,11 +188,10 @@
                   <div class="items-head">
                     <span class="section-title small-title">Items</span>
                     <label class="items-default-cat">
-                      <span>New items go in</span>
+                      <span>New items:</span>
                       <select class="form-select pill-select" id="fin-item-default-cat" onchange="financeItemDefaultCatChanged(this.value)"></select>
                     </label>
                   </div>
-                  <div class="items-col-head"><span>Item</span><span>Price</span><span></span></div>
                   <div id="fin-item-lines"></div>
                   <div class="fin-items-footer">
                     <div class="fin-tax-row" style="display:none;">
@@ -198,7 +205,6 @@
                     </div>
                     <div class="items-total-row"><span id="fin-items-count">0 items</span><strong id="fin-items-total">$0.00</strong></div>
                   </div>
-                  <div class="items-section-note">A new row appears as you type. Enter jumps to the next field. Tap the category or T/NT on a row to change it.</div>
                 </div>
                 <!-- Tap-to-add optional fields -->
                 <div class="tap-to-add-row">
@@ -218,8 +224,8 @@
               </div>
 
               <!-- Save — shown independently for both normal and return flows -->
-              <div id="fin-step-save" class="form-reveal hidden">
-                <div class="btn-row"><button class="save-btn" type="button" id="fin-save-btn" onclick="financeSaveTransaction()">Save transaction</button><button class="small-btn" type="button" onclick="financeClearForm()">Clear</button><span class="save-msg" id="fin-save-msg"></span></div>
+              <div id="fin-step-save" class="form-reveal hidden save-bar">
+                <div class="btn-row"><span class="save-total" id="fin-save-total"></span><button class="save-btn" type="button" id="fin-save-btn" onclick="financeSaveTransaction()">Save</button><button class="small-btn" type="button" onclick="financeClearForm()">Clear</button><span class="save-msg" id="fin-save-msg"></span></div>
               </div>
             </div>
             <div id="finance-income-form" class="hidden">
@@ -236,10 +242,10 @@
 
         <div id="finance-history" class="finance-panel">
           <div class="seg-toggle history-view-toggle" role="group" aria-label="History view">
-            <button class="seg-btn active" id="history-view-list" type="button" onclick="historySetView('list')">List</button>
-            <button class="seg-btn" id="history-view-calendar" type="button" onclick="historySetView('calendar')">Calendar</button>
+            <button class="seg-btn active" id="history-view-calendar" type="button" onclick="historySetView('calendar')">Calendar</button>
+            <button class="seg-btn" id="history-view-list" type="button" onclick="historySetView('list')">List</button>
           </div>
-          <div id="history-calendar" class="history-calendar hidden">
+          <div id="history-calendar" class="history-calendar">
             <div class="calendar-head">
               <button class="sticky-month-btn" type="button" onclick="financeChangeCalendarMonth(-1)" aria-label="Previous month">‹</button>
               <div class="calendar-month-title" id="finance-calendar-month-title"></div>
@@ -248,7 +254,7 @@
             <div class="calendar-grid" id="finance-calendar-grid"></div>
             <div class="calendar-details" id="finance-calendar-details"></div>
           </div>
-          <div id="history-list-view">
+          <div id="history-list-view" class="hidden">
           <div class="history-toolbar">
             <label class="search-field">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -2724,7 +2730,8 @@ function financeChooseMerchant(value) {
   if (financeTxType !== 'return' && document.getElementById('fin-items-toggle')?.checked) {
     financeEnsureBlankItem();
     const first = Array.from(document.querySelectorAll('#fin-item-lines .fin-item-line')).find(financeItemLineIsBlank);
-    first?.querySelector('[data-role="item-name"]')?.focus({ preventScroll: true });
+    const inp = first?.querySelector('[data-role="item-name"]');
+    if (inp) { inp.focus(); financeKeepInView(inp); }
   }
 }
 function financeRenderDashboardFilterOptions(){
@@ -7637,7 +7644,6 @@ function historySetView(view) {
   document.getElementById('history-list-view')?.classList.toggle('hidden', cal);
   document.getElementById('history-view-list')?.classList.toggle('active', !cal);
   document.getElementById('history-view-calendar')?.classList.toggle('active', cal);
-  try { localStorage.setItem('history-view', view); } catch (e) {}
   if (cal) financeRenderCalendar();
 }
 financeChangeCalendarMonth = function (delta) {
@@ -7645,9 +7651,8 @@ financeChangeCalendarMonth = function (delta) {
   financeSelectedCalendarDate = '';
   financeRenderCalendar();
 };
-(function () {
-  try { if (localStorage.getItem('history-view') === 'calendar') historySetView('calendar'); } catch (e) {}
-})();
+// History always opens on the calendar
+
 // Tapping a day in the week strip opens that day in History's calendar
 financeShowDay = function (key) {
   navGo('history');
@@ -7715,7 +7720,6 @@ function financeDismissRecapFromSheet(id) {
   const _cb = financeRenderCategoryBreakdown;
   financeRenderCategoryBreakdown = function (txs) {
     const el = document.getElementById('finance-category-breakdown');
-    if (el) el.dataset.expanded = '';
     _cb.apply(this, arguments);
     const btn = el?.querySelector('.show-all');
     if (btn) btn.setAttribute('onclick', 'financeOpenAllCategories()');
@@ -7780,6 +7784,110 @@ function financeUpdateDateLabel() {
     if (typeof orig !== 'function') return;
     window[name] = function () { const r = orig.apply(this, arguments); financeUpdateDateLabel(); return r; };
   });
+})();
+
+// ── Keep the field you're typing in above the keyboard ────
+// iOS doesn't always scroll a focused field into view (especially when focus is moved
+// by code), so the keyboard covered the item you were typing. This uses the visual
+// viewport (the part not covered by the keyboard) to place the field about a third down.
+function financeKeepInView(el) {
+  if (!el || !el.getBoundingClientRect) return;
+  const run = () => {
+    const vv = window.visualViewport;
+    const vh = vv ? vv.height : window.innerHeight;
+    const vTop = vv ? vv.offsetTop : 0;
+    const r = el.getBoundingClientRect();
+    const top = r.top - vTop, bottom = r.bottom - vTop;
+    if (top < 80 || bottom > vh - 24) {
+      window.scrollBy({ top: top - vh * 0.3, behavior: financeMotionOK() ? 'smooth' : 'auto' });
+    }
+  };
+  setTimeout(run, 60);   // after focus
+  setTimeout(run, 380);  // after the keyboard finishes opening
+}
+document.addEventListener('focusin', e => {
+  const el = e.target;
+  if (el.matches?.('input:not([type="checkbox"]):not([type="date"]), textarea, select') && !el.closest('.app-sheet, .drilldown-sheet')) {
+    // Room below the form so the last field can still move up above the keyboard
+    clearTimeout(financeKeepInView._t);
+    if (el.matches('input, textarea')) document.body.classList.add('typing');
+    financeKeepInView(el);
+  }
+});
+document.addEventListener('focusout', () => {
+  clearTimeout(financeKeepInView._t);
+  financeKeepInView._t = setTimeout(() => {
+    if (!document.activeElement?.matches?.('input, textarea')) document.body.classList.remove('typing');
+  }, 250);
+});
+if (window.visualViewport) {
+  let last = visualViewport.height;
+  visualViewport.addEventListener('resize', () => {
+    const shrank = visualViewport.height < last - 80; last = visualViewport.height;
+    const a = document.activeElement;
+    if (shrank && a?.matches?.('input, textarea')) financeKeepInView(a);
+  });
+}
+
+// ── Sticky save bar shows the running total ───────────────
+(function () {
+  const _pr = financeProgressReveal;
+  financeProgressReveal = function () {
+    const r = _pr.apply(this, arguments);
+    const v = Number(document.getElementById('fin-total')?.value || 0);
+    const el = document.getElementById('fin-save-total');
+    if (el) el.textContent = v > 0 ? financeFmt(v) : '';
+    return r;
+  };
+})();
+
+// ── Page titles ───────────────────────────────────────────
+(function () {
+  const _sync = navSyncActive;
+  navSyncActive = function () {
+    const r = _sync.apply(this, arguments);
+    const top = document.querySelector('.top-panel.active')?.id?.replace('tab-', '') || 'finance';
+    const fin = { dashboard: 'Budget', history: 'History', budgets: 'Budgets', subs: 'Subscriptions', scan: 'Scan receipt',
+      add: financeTxType === 'return' ? 'Return' : financeTxType === 'income' ? 'Income' : 'New expense' };
+    const title = top === 'finance' ? (fin[financeCurrentTab] || 'Budget') : ({ gas: 'Gas', chat: 'AI chat', settings: 'Settings' }[top] || 'Budget');
+    const el = document.getElementById('page-title'); if (el) el.textContent = title;
+    return r;
+  };
+  const _tt = financeSetTxType;
+  financeSetTxType = function () { const r = _tt.apply(this, arguments); if (financeCurrentTab === 'add') navSyncActive(); return r; };
+})();
+
+// ── Home: every category at a glance (no "Show all") ──────
+(function () {
+  const _cb = financeRenderCategoryBreakdown;
+  financeRenderCategoryBreakdown = function (txs) {
+    const el = document.getElementById('finance-category-breakdown');
+    if (el) el.dataset.expanded = '1';
+    _cb.apply(this, arguments);
+    el?.querySelector('.show-all')?.remove();
+  };
+})();
+
+// ── Category tap: that month's items, not all time ────────
+(function () {
+  const _cat = drilldownOpenCategory;
+  drilldownOpenCategory = function (catId) {
+    const y = financeMonth.getFullYear(), m = financeMonth.getMonth();
+    const from = toDateKey(new Date(y, m, 1)), to = toDateKey(new Date(y, m + 1, 0));
+    const f = document.getElementById('drilldown-from'), t = document.getElementById('drilldown-to');
+    if (f) f.value = from; if (t) t.value = to;
+    const r = _cat.apply(this, arguments);
+    const title = document.getElementById('drilldown-title');
+    if (title) title.textContent = `${financeCat(catId).label} · ${financeMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`;
+    return r;
+  };
+  // Browsing from History starts with no date range
+  const _browse = drilldownOpenBrowse;
+  drilldownOpenBrowse = function () {
+    const f = document.getElementById('drilldown-from'), t = document.getElementById('drilldown-to');
+    if (f) f.value = ''; if (t) t.value = '';
+    return _browse.apply(this, arguments);
+  };
 })();
 
 </script>
