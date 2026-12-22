@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.9" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.10" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -193,6 +193,7 @@
                     </label>
                   </div>
                   <div id="fin-item-lines"></div>
+                  <button type="button" class="add-item-btn" onclick="itemCardOpen({ ctx: 'add' })"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add item</button>
                   <div class="fin-items-footer">
                     <div class="fin-tax-row" style="display:none;">
                       <label class="form-label" for="fin-items-tax">Tax</label>
@@ -855,6 +856,41 @@
       <button type="button" class="sheet-row" data-nav="chat" onclick="navGo('chat')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg></span>AI chat</button>
       <button type="button" class="sheet-row" data-nav="settings" onclick="navGo('settings')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Settings</button>
       <div class="sheet-foot"><span class="sync-dot" aria-hidden="true"></span><span data-sync-status>Checking sync…</span></div>
+    </div>
+
+    <!-- Item card: add / edit one item at a time (sits at the top, above the keyboard) -->
+    <div class="item-card-backdrop hidden" id="item-card-backdrop" onclick="itemCardDone()"></div>
+    <div class="item-card hidden" id="item-card" role="dialog" aria-modal="true" aria-labelledby="item-card-title">
+      <div class="item-card-head">
+        <span class="item-card-title" id="item-card-title">Add item</span>
+        <span class="item-card-count" id="item-card-count"></span>
+        <button class="icon-btn app-sheet-close" type="button" onclick="itemCardClose()" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <input class="form-input ic-name" id="ic-name" placeholder="Item name" list="ic-names" autocomplete="off" enterkeyhint="next" aria-label="Item name">
+      <datalist id="ic-names"></datalist>
+      <div class="ic-math">
+        <label class="ic-field ic-qty"><span>Qty</span><input id="ic-qty" type="number" inputmode="decimal" step="1" min="1" enterkeyhint="next"></label>
+        <span class="ic-op">×</span>
+        <label class="ic-field"><span>Price</span><input id="ic-price" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" enterkeyhint="done"></label>
+        <span class="ic-op">=</span>
+        <label class="ic-field"><span>Total</span><input id="ic-total" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" enterkeyhint="done"></label>
+      </div>
+      <div class="ic-pills">
+        <label class="date-pill ic-cat-pill"><span class="tx-dot" id="ic-cat-dot"></span><select id="ic-cat" aria-label="Category"></select><svg class="date-pill-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></label>
+        <button class="date-pill" id="ic-tax" type="button" aria-pressed="false">Not taxed</button>
+        <button class="date-pill" id="ic-weight-btn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 21h14M7 7h10M7 7l-3 7a3 3 0 0 0 6 0zM17 7l-3 7a3 3 0 0 0 6 0z"/></svg>Weight</button>
+      </div>
+      <div class="ic-weight hidden" id="ic-weight">
+        <input class="form-input" id="ic-wqty" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Weight" aria-label="Weight">
+        <select class="form-select" id="ic-wunit" aria-label="Weight unit"><option value="lb">lb</option><option value="oz">oz</option></select>
+        <span class="ic-wnote" id="ic-wnote"></span>
+      </div>
+      <div class="ic-error" id="ic-error" aria-live="polite"></div>
+      <div class="ic-actions">
+        <button class="small-btn danger-btn" id="ic-delete" type="button" onclick="itemCardDelete()">Delete</button>
+        <button class="small-btn" id="ic-done" type="button" onclick="itemCardDone()">Done</button>
+        <button class="save-btn" id="ic-next" type="button" onclick="itemCardNext()">Add next</button>
+      </div>
     </div>
 
     <!-- Shared bottom sheet: details open here instead of expanding the page -->
@@ -3983,7 +4019,7 @@ function financeEditTransactionCard(t){
                 value="${eQty}" oninput="financeItemCalcTotal(this); financeEditStickyUpdate()" /></div>
             <div class="form-group" style="margin:0;width:72px;"><label class="form-label">$/unit</label>
               <input class="form-input" type="number" step="0.01" inputmode="decimal" min="0" data-role="item-unit-price"
-                value="${Number(eUnitPrice||0).toFixed(2)}" oninput="financeItemCalcTotal(this); financeEditStickyUpdate()" /></div>
+                value="${+Number(eUnitPrice||0).toFixed(4)}" oninput="financeItemCalcTotal(this); financeEditStickyUpdate()" /></div>
             <div class="form-group" style="margin:0;width:72px;"><label class="form-label">Total</label>
               <input class="form-input" type="number" step="0.01" inputmode="decimal" data-role="item-amt"
                 value="${Number(displayAmt||0).toFixed(2)}" oninput="financeEditStickyUpdate()" readonly style="opacity:0.7" /></div>
@@ -7850,7 +7886,7 @@ function financeKeepInView(el) {
 }
 document.addEventListener('focusin', e => {
   const el = e.target;
-  if (el.matches?.('input:not([type="checkbox"]):not([type="date"]), textarea, select') && !el.closest('.app-sheet, .drilldown-sheet')) {
+  if (el.matches?.('input:not([type="checkbox"]):not([type="date"]), textarea, select') && !el.closest('.app-sheet, .drilldown-sheet, .item-card')) {
     // Room below the form so the last field can still move up above the keyboard
     clearTimeout(financeKeepInView._t);
     if (el.matches('input:not([type="date"]), textarea')) document.body.classList.add('typing');
@@ -8265,6 +8301,349 @@ async function financeFixDoubled(btn) {
 (function () {
   const _rr = financeRenderRecaps;
   financeRenderRecaps = function () { const r = _rr.apply(this, arguments); financeCheckDoubled(); return r; };
+})();
+
+// ══════════════════════════════════════════════════════════
+// Item card — add / edit one item at a time
+// The card reads and writes the same hidden fields every item row already has
+// (data-role="item-name|item-qty|item-unit-price|item-amt|item-cat|item-taxable"),
+// so saving, tax and totals keep working exactly as before.
+// ══════════════════════════════════════════════════════════
+const IC = { ctx: 'add', line: null, taxTouched: false, last: 'price', added: 0 };
+const $ic = id => document.getElementById(id);
+function icNum(v) { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; }
+
+// Item-name suggestions from everything you've logged (most recent price + category)
+let icKnown = null;
+function icBuildKnown() {
+  icKnown = new Map();
+  [...financeState.transactions].filter(t => !t.is_return)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .forEach(t => (t.splits || []).forEach(sp => {
+      if (!sp.name) return;
+      const k = sp.name.trim().toLowerCase();
+      if (!icKnown.has(k)) icKnown.set(k, { name: sp.name.trim(), price: Number(sp.unit_price || sp.amount || 0), cat: sp.cat, taxable: sp.taxable });
+    }));
+  const dl = $ic('ic-names');
+  if (dl) dl.innerHTML = [...icKnown.values()].slice(0, 400).map(x => `<option value="${escapeHtml(x.name)}"></option>`).join('');
+}
+
+function icReadLine(line, ctx) {
+  const q = r => line.querySelector(`[data-role="${r}"]`);
+  const out = {
+    name: q('item-name')?.value || '',
+    qty: icNum(q('item-qty')?.value) || 1,
+    price: icNum(q('item-unit-price')?.value),
+    total: icNum(q('item-amt')?.value),
+    cat: q('item-cat')?.value || financeItemDefaultCat(),
+    taxable: q('item-taxable')?.dataset.taxable === 'true',
+    wqty: 0, wunit: 'lb',
+  };
+  const wrap = line.querySelector('.fil-lbs-wrap');
+  if (ctx === 'edit' && wrap && wrap.style.display !== 'none') {
+    out.wqty = icNum(wrap.querySelector('.fil-lbs-input')?.value);
+    out.wunit = wrap.querySelector('.fil-unit-select')?.value || 'lb';
+  } else {
+    out.wqty = icNum(line.dataset.weightQty) || icNum(line.dataset.lbs) || icNum(line.dataset.oz);
+    out.wunit = line.dataset.unit === 'oz' || (!line.dataset.lbs && line.dataset.oz) ? 'oz' : 'lb';
+  }
+  if (!out.total && out.price) out.total = +(out.qty * out.price).toFixed(2);
+  return out;
+}
+
+function icWriteLine(line, v, ctx) {
+  const q = r => line.querySelector(`[data-role="${r}"]`);
+  const set = (r, val) => { const el = q(r); if (el) el.value = val; };
+  set('item-name', v.name);
+  set('item-qty', v.qty);
+  set('item-unit-price', v.price ? +v.price.toFixed(4) : '');
+  set('item-amt', v.total ? v.total.toFixed(2) : '');
+  const sel = q('item-cat');
+  if (sel && sel.value !== v.cat) { sel.value = v.cat; financeItemCatChanged(sel); }
+  const tb = q('item-taxable');
+  if (tb) {
+    tb.dataset.taxable = String(v.taxable);
+    tb.textContent = v.taxable ? 'T' : 'NT';
+    tb.className = tb.className.replace(/\btax-(on|off)\b/g, '') + (v.taxable ? ' tax-on' : ' tax-off');
+  }
+  line.classList.toggle('multi', v.qty > 1);
+  // Weight: stored as metadata, the same way the inline weight field did it
+  line.querySelectorAll('.fil-unit-btn').forEach(b => b.classList.toggle('active', b.dataset.unit === 'each'));
+  if (ctx === 'edit') {
+    let wrap = line.querySelector('.fil-lbs-wrap');
+    if (v.wqty > 0) {
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.className = 'fil-lbs-wrap';
+        wrap.innerHTML = '<input class="form-input fil-lbs-input" type="number" step="0.01" data-role="item-lbs"><select class="form-select fil-unit-select"><option value="lb">lb</option><option value="oz">oz</option></select>';
+        line.appendChild(wrap);
+      }
+      wrap.style.display = '';
+      wrap.querySelector('.fil-lbs-input').value = v.wqty;
+      wrap.querySelector('.fil-unit-select').value = v.wunit;
+    } else if (wrap) { wrap.remove(); }
+  }
+  if (v.wqty > 0) {
+    line.dataset.lbs = v.wunit === 'lb' ? v.wqty : '';
+    line.dataset.oz = v.wunit === 'oz' ? v.wqty : '';
+    line.dataset.unit = v.wunit; line.dataset.weightQty = v.wqty;
+  } else {
+    line.dataset.lbs = ''; line.dataset.oz = ''; line.dataset.unit = 'each'; line.dataset.weightQty = '';
+  }
+}
+
+// One-line summary for each item in the Add form
+function icSummary(line) {
+  if (!line) return;
+  const v = icReadLine(line, 'add');
+  let el = line.querySelector('.fil-summary');
+  if (!el) {
+    el = document.createElement('button');
+    el.type = 'button'; el.className = 'fil-summary';
+    el.addEventListener('click', () => itemCardOpen({ ctx: 'add', line }));
+    line.prepend(el);
+  }
+  const c = financeCat(v.cat);
+  const math = v.wqty > 0
+    ? `${v.wqty} ${v.wunit} · ${financeFmt(v.total / v.wqty)}/${v.wunit}`
+    : v.qty > 1 ? `${v.qty} × ${financeFmt(v.price)}` : '';
+  el.innerHTML = `<span class="tx-dot" style="background:${c.color}"></span>
+    <span class="fs-name">${escapeHtml(v.name || 'Item')}${v.taxable ? ' <span class="fs-tax">T</span>' : ''}</span>
+    <span class="fs-math">${math}</span>
+    <span class="fs-amt">${financeFmt(v.total)}</span>`;
+  el.setAttribute('aria-label', `${v.name || 'Item'}, ${financeFmt(v.total)}. Edit`);
+}
+function icRefreshSummaries() { document.querySelectorAll('#fin-item-lines .fin-item-line').forEach(icSummary); }
+
+// ── Open / fill / close ──
+function itemCardOpen({ ctx = 'add', line = null } = {}) {
+  if (!icKnown) icBuildKnown();
+  icPurgeBlank();
+  IC.ctx = ctx; IC.line = line; IC.taxTouched = !!line; IC.last = 'price';
+  const isNew = !line;
+  if (isNew && ctx === 'add' && !$ic('item-card').classList.contains('hidden')) { /* keep count */ } else if (isNew) IC.added = 0;
+  const cat = isNew ? financeItemDefaultCat() : null;
+  const v = isNew ? { name: '', qty: 1, price: 0, total: 0, cat, taxable: itemTaxDefault(cat), wqty: 0, wunit: 'lb' } : icReadLine(line, ctx);
+  $ic('ic-cat').innerHTML = financeItemCatOpts(v.cat);
+  $ic('ic-name').value = v.name;
+  $ic('ic-qty').value = v.qty || 1;
+  $ic('ic-price').value = v.price ? +v.price.toFixed(2) : '';
+  $ic('ic-total').value = v.total ? v.total.toFixed(2) : '';
+  $ic('ic-cat').value = v.cat;
+  icSetTax(v.taxable);
+  $ic('ic-wqty').value = v.wqty || '';
+  $ic('ic-wunit').value = v.wunit || 'lb';
+  icShowWeight(v.wqty > 0);
+  icCatChanged(false);
+  $ic('ic-error').textContent = '';
+  $ic('item-card-title').textContent = isNew ? 'Add item' : 'Edit item';
+  $ic('ic-delete').classList.toggle('hidden', isNew);
+  $ic('ic-next').textContent = isNew ? 'Add next' : 'Save';
+  $ic('ic-done').classList.toggle('hidden', !isNew);
+  icCount();
+  $ic('item-card').classList.remove('hidden');
+  $ic('item-card-backdrop').classList.remove('hidden');
+  document.body.classList.add('item-card-open');
+  icPlace();
+  if (isNew) setTimeout(() => $ic('ic-name').focus(), 30);
+}
+function icCount() {
+  const n = document.querySelectorAll('#fin-item-lines .fin-item-line').length;
+  $ic('item-card-count').textContent = IC.ctx === 'add' && !IC.line && (IC.added || n) ? `${n} added` : '';
+}
+function itemCardClose() {
+  $ic('item-card').classList.add('hidden');
+  $ic('item-card-backdrop').classList.add('hidden');
+  document.body.classList.remove('item-card-open');
+  document.activeElement?.blur?.();
+  IC.line = null;
+}
+function icPlace() {
+  // Pin to the top of the visible area so the keyboard never covers it
+  const card = $ic('item-card'); if (!card || card.classList.contains('hidden')) return;
+  const vv = window.visualViewport;
+  const top = (vv ? vv.offsetTop : 0) + 10;
+  const h = (vv ? vv.height : window.innerHeight) - 20;
+  card.style.top = top + 'px';
+  card.style.maxHeight = h + 'px';
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', icPlace); visualViewport.addEventListener('scroll', icPlace); }
+
+// ── Field behaviour ──
+function icSetTax(on) {
+  const b = $ic('ic-tax'); b.dataset.on = on ? '1' : '';
+  b.textContent = on ? 'Taxed' : 'Not taxed';
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+}
+function icShowWeight(show) {
+  $ic('ic-weight').classList.toggle('hidden', !show);
+  $ic('ic-weight-btn').classList.toggle('on', show);
+  $ic('ic-weight-btn').setAttribute('aria-expanded', String(show));
+  icWeightNote();
+}
+function icWeightNote() {
+  const w = icNum($ic('ic-wqty').value), t = icNum($ic('ic-total').value);
+  $ic('ic-wnote').textContent = w > 0 && t > 0 ? `${financeFmt(t / w)}/${$ic('ic-wunit').value}` : '';
+}
+function icCatChanged(fromUser) {
+  const cat = $ic('ic-cat').value;
+  $ic('ic-cat-dot').style.background = financeCat(cat).color;
+  if (fromUser && !IC.taxTouched) icSetTax(itemTaxDefault(cat));
+  $ic('ic-weight-btn').classList.toggle('hidden', cat !== 'groceries' && !icNum($ic('ic-wqty').value));
+}
+function icRecalc(src) {
+  const q = icNum($ic('ic-qty').value) || 1, p = icNum($ic('ic-price').value), t = icNum($ic('ic-total').value);
+  if (src === 'total') { if ($ic('ic-total').value !== '') $ic('ic-price').value = t ? +(t / q).toFixed(2) : ''; }
+  else if (src === 'price') { $ic('ic-total').value = p ? (q * p).toFixed(2) : ''; }
+  else if (src === 'qty') {
+    if (IC.last === 'total' && t) $ic('ic-price').value = +(t / q).toFixed(2);
+    else if (p) $ic('ic-total').value = (q * p).toFixed(2);
+  }
+  if (src !== 'qty') IC.last = src;
+  $ic('ic-error').textContent = '';
+  icWeightNote();
+}
+function icNameCommitted() {
+  const k = $ic('ic-name').value.trim().toLowerCase();
+  const hit = icKnown?.get(k);
+  if (hit && !$ic('ic-price').value) {
+    $ic('ic-price').value = hit.price ? +hit.price.toFixed(2) : '';
+    if (hit.cat) { $ic('ic-cat').value = hit.cat; icCatChanged(false); }
+    if (typeof hit.taxable === 'boolean') { icSetTax(hit.taxable); IC.taxTouched = true; }
+    icRecalc('price');
+  }
+}
+function icValues() {
+  const qty = icNum($ic('ic-qty').value) || 1;
+  let total = icNum($ic('ic-total').value), price = icNum($ic('ic-price').value);
+  if (!total && price) total = +(qty * price).toFixed(2);
+  if (!price && total) price = total / qty;
+  return { name: $ic('ic-name').value.trim(), qty, price, total, cat: $ic('ic-cat').value,
+    taxable: $ic('ic-tax').dataset.on === '1',
+    wqty: $ic('ic-weight').classList.contains('hidden') ? 0 : icNum($ic('ic-wqty').value), wunit: $ic('ic-wunit').value };
+}
+function icIsEmpty() { return !$ic('ic-name').value.trim() && !icNum($ic('ic-price').value) && !icNum($ic('ic-total').value); }
+
+// ── Commit ──
+function icCommit() {
+  const v = icValues();
+  if (!(v.total > 0)) {
+    $ic('ic-error').textContent = 'Enter a price or a total.';
+    $ic(IC.last === 'total' ? 'ic-total' : 'ic-price').focus();
+    return false;
+  }
+  if (IC.ctx === 'add') {
+    let line = IC.line;
+    if (!line) {
+      line = financeAddItemLine({ name: v.name, qty: v.qty, unit_price: v.price, amount: v.total, cat: v.cat, taxable: v.taxable });
+      line?.classList.remove('blank');
+    }
+    icWriteLine(line, v, 'add');
+    icSummary(line);
+    financeItemsAutoSum();
+    financeProgressReveal();
+  } else {
+    let row = IC.line;
+    if (!row) {
+      _icOrigEditAdd();
+      const groups = document.querySelectorAll('#edit-fin-item-lines .edit-item-group');
+      row = groups[groups.length - 1]?.querySelector('.edit-item-inline');
+      if (!row) return false;
+      const disp = document.createElement('div');
+      disp.className = 'edit-item-display';
+      disp.setAttribute('onclick', 'financeEditItemExpand(this)');
+      disp.innerHTML = '<span class="edit-item-display-name"></span><span class="edit-item-display-amt"></span><span class="fin-tax-toggle" style="pointer-events:none;font-size:11px;padding:1px 5px;"></span><span class="edit-item-chevron">›</span>';
+      row.parentNode.insertBefore(disp, row);
+    }
+    icWriteLine(row, v, 'edit');
+    financeEditItemCollapse(row.firstElementChild || row);
+    if (typeof financeEditItemsAutoSum === 'function') financeEditItemsAutoSum();
+    financeEditStickyUpdate();
+  }
+  if (!IC.line) IC.added++;
+  return true;
+}
+function itemCardNext() {
+  const isNew = !IC.line;
+  if (!icCommit()) return;
+  if (!isNew) { itemCardClose(); return; }
+  // Fresh card for the next item; keyboard stays up
+  const cat = $ic('ic-cat').value;
+  $ic('ic-name').value = ''; $ic('ic-qty').value = 1; $ic('ic-price').value = ''; $ic('ic-total').value = '';
+  $ic('ic-wqty').value = ''; icShowWeight(false);
+  IC.taxTouched = false; IC.last = 'price'; icSetTax(itemTaxDefault(cat)); icCatChanged(false);
+  icCount();
+  const card = $ic('item-card');
+  if (financeMotionOK()) { card.classList.remove('ic-flash'); void card.offsetWidth; card.classList.add('ic-flash'); }
+  $ic('ic-name').focus();
+}
+function itemCardDone() {
+  if (!IC.line && icIsEmpty()) { itemCardClose(); return; }
+  if (icCommit()) itemCardClose();
+}
+async function itemCardDelete() {
+  const line = IC.line; if (!line) return itemCardClose();
+  if (IC.ctx === 'add') { line.remove(); financeItemsAutoSum(); financeProgressReveal(); }
+  else financeEditItemDelete(line.firstElementChild || line);
+  itemCardClose();
+}
+
+// Keys: Enter moves name → price → (Add next / Save); qty → price; total → commit
+document.addEventListener('keydown', e => {
+  if ($ic('item-card')?.classList.contains('hidden')) return;
+  if (e.key === 'Escape') { itemCardClose(); return; }
+  if (e.key !== 'Enter') return;
+  const id = e.target.id;
+  if (!['ic-name', 'ic-qty', 'ic-price', 'ic-total', 'ic-wqty'].includes(id)) return;
+  e.preventDefault();
+  if (id === 'ic-name') { icNameCommitted(); $ic('ic-price').focus(); }
+  else if (id === 'ic-qty') $ic('ic-price').focus();
+  else itemCardNext();
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'ic-qty') icRecalc('qty');
+  else if (e.target.id === 'ic-price') icRecalc('price');
+  else if (e.target.id === 'ic-total') icRecalc('total');
+  else if (e.target.id === 'ic-wqty') icWeightNote();
+  else if (e.target.id === 'ic-name' && icKnown?.has(e.target.value.trim().toLowerCase())) icNameCommitted();
+});
+// Tapping a number in the card selects it, so typing replaces a suggested price
+document.addEventListener('focusin', e => {
+  if (['ic-qty', 'ic-price', 'ic-total', 'ic-wqty'].includes(e.target.id)) setTimeout(() => { try { e.target.select(); } catch (_) {} }, 0);
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'ic-cat') icCatChanged(true);
+  if (e.target.id === 'ic-wunit') icWeightNote();
+  if (e.target.id === 'ic-name') icNameCommitted();
+});
+document.addEventListener('click', e => {
+  if (e.target.closest?.('#ic-tax')) { IC.taxTouched = true; icSetTax($ic('ic-tax').dataset.on !== '1'); }
+  if (e.target.closest?.('#ic-weight-btn')) { const show = $ic('ic-weight').classList.contains('hidden'); icShowWeight(show); if (show) $ic('ic-wqty').focus(); }
+});
+
+// ── Hook the card into the Add form and the History edit form ──
+const _icOrigEditAdd = financeEditAddItemLine;
+financeEditAddItemLine = function () { itemCardOpen({ ctx: 'edit' }); };
+financeEditItemExpand = function (displayRow) {
+  const row = displayRow?.nextElementSibling;
+  if (row?.classList.contains('edit-item-inline')) itemCardOpen({ ctx: 'edit', line: row });
+};
+financeEnsureBlankItem = function () { icPurgeBlank(); }; // no more empty rows: the card adds items
+function icPurgeBlank() { document.querySelectorAll('#fin-item-lines .fin-item-line').forEach(l => { if (financeItemLineIsBlank(l)) l.remove(); }); }
+setTimeout(icPurgeBlank, 0);
+(function () {
+  const _add = financeAddItemLine;
+  financeAddItemLine = function () { const line = _add.apply(this, arguments); if (line) { line.classList.remove('blank'); icSummary(line); } return line; };
+  const _choose = financeChooseMerchant;
+  financeChooseMerchant = function () {
+    const r = _choose.apply(this, arguments);
+    icPurgeBlank();
+    const hasItems = document.querySelectorAll('#fin-item-lines .fin-item-line').length > 0;
+    if (financeTxType === 'expense' && document.getElementById('fin-items-toggle')?.checked && !hasItems) itemCardOpen({ ctx: 'add' });
+    return r;
+  };
+  const _clear = financeClearForm;
+  financeClearForm = function () { const r = _clear.apply(this, arguments); itemCardClose(); icKnown = null; return r; };
 })();
 
 </script>
