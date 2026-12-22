@@ -939,7 +939,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const GAS_CHAT_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/gas-chat`;
 
 // ── Anthropic model — update this one line when Anthropic releases a new model ──
-const CLAUDE_MODEL = 'claude-sonnet-4-5';
+// Receipt scan models live in RECEIPT_MODEL / RECEIPT_MODEL_FALLBACK
 
 const supabaseReady =
   !SUPABASE_URL.includes('PASTE_') &&
@@ -5476,6 +5476,7 @@ function receiptScanClose() {
 // receiptBackdropClick removed — scan is now an inline panel
 function receiptReset() {
   _receiptImageB64 = null;
+  _receiptImageParts = null;
   _receiptImageType = null;
   _receiptParsed = null;
   const fileInput = document.getElementById('receipt-file-input');
@@ -5515,54 +5516,15 @@ function receiptFileChosen(e) {
     document.getElementById('receipt-upload-msg').textContent = 'Processing…';
     document.getElementById('receipt-analyze-btn').disabled = true;
 
-    // Resize if needed to stay under Anthropic's 5 MB base64 limit (~3.75 MB raw)
-    const MAX_BYTES = 3.8 * 1024 * 1024; // 3.8 MB raw → ~5 MB base64
-    const rawSize = (dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75;
-
-    if (rawSize <= MAX_BYTES) {
-      // Already under limit — use as-is
-      _receiptImageB64  = dataUrl.split(',')[1];
-      _receiptImageType = file.type || 'image/jpeg';
-      document.getElementById('receipt-upload-msg').textContent = '';
+    receiptPrepImage(dataUrl).then(({ parts, kb }) => {
+      _receiptImageParts = parts;
+      _receiptImageB64   = parts[0];
+      _receiptImageType  = 'image/jpeg';
+      document.getElementById('receipt-upload-msg').textContent = parts.length > 1 ? `Long receipt — split into 2 parts (${kb} KB)` : '';
       document.getElementById('receipt-analyze-btn').disabled = false;
-      return;
-    }
-
-    // Need to resize — use canvas to scale down while keeping aspect ratio
-    const sourceImg = new Image();
-    sourceImg.onload = () => {
-      let { width, height } = sourceImg;
-
-      // Scale down in steps until estimated output fits under limit
-      // Receipt text is readable down to ~1200px on longest side
-      const MAX_SIDE = 2000;
-      if (width > MAX_SIDE || height > MAX_SIDE) {
-        const scale = MAX_SIDE / Math.max(width, height);
-        width  = Math.round(width  * scale);
-        height = Math.round(height * scale);
-      }
-
-      const canvas  = document.createElement('canvas');
-      canvas.width  = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(sourceImg, 0, 0, width, height);
-
-      // Try quality 0.92 first, drop to 0.85 if still too big
-      let resized = canvas.toDataURL('image/jpeg', 0.92);
-      const resizedSize = (resized.length - resized.indexOf(',') - 1) * 0.75;
-      if (resizedSize > MAX_BYTES) {
-        resized = canvas.toDataURL('image/jpeg', 0.85);
-      }
-
-      _receiptImageB64  = resized.split(',')[1];
-      _receiptImageType = 'image/jpeg';
-
-      const finalKB = Math.round((resized.length * 0.75) / 1024);
-      document.getElementById('receipt-upload-msg').textContent = `Image ready (${finalKB} KB)`;
-      document.getElementById('receipt-analyze-btn').disabled = false;
-    };
-    sourceImg.src = dataUrl;
+    }).catch(err => {
+      document.getElementById('receipt-upload-msg').textContent = '⚠ ' + err.message;
+    });
   };
   reader.readAsDataURL(file);
 }
@@ -5583,206 +5545,247 @@ function receiptFileChosen(e) {
   });
 })();
 
-// ── Build the Claude system prompt with full FINANCE_CATS ──
+// ── Receipt scan: models, prompt, schema ───────────────
+// Haiku reads most receipts fine at ~1/3 the price of Sonnet. Sonnet is only
+// called when Haiku's numbers don't add up (items vs subtotal vs total).
+const RECEIPT_MODEL          = 'claude-haiku-4-5';
+const RECEIPT_MODEL_FALLBACK = 'claude-sonnet-4-5';
+const RECEIPT_MAX_SIDE       = 1568; // Claude shrinks anything bigger, so never upload more
+const RECEIPT_ENDPOINT       = 'https://ykedfxitevfpioplirdy.supabase.co/functions/v1/claude-receipt';
+let _receiptImageParts = null; // [b64 jpeg, …] — 2 overlapping halves for very tall receipts
+
 function receiptSystemPrompt() {
-  const catList = FINANCE_CATS.map(c => `  "${c.id}" = ${c.label} ${c.emoji}`).join('\n');
-  return `You are a receipt parsing assistant. Extract all purchased items from the receipt image and return ONLY valid JSON — no markdown, no backticks, no explanation.
+  const cats = FINANCE_CATS.map(c => `${c.id}=${c.label}`).join(', ');
+  return `Extract every purchased line from the receipt and call the receipt tool.
 
-TAX INDICATOR RULES (read the receipt carefully):
-- BJ's Wholesale: items marked "T" are taxable, items marked "N" are NOT taxable.
-- Costco: items marked "A" are taxable, items marked "E" or "F" are food/exempt (not taxable).
-- Any other store: look for "T", "TX", "*" or similar indicators next to prices.
-- If you cannot determine taxability for an item, set taxable: true to be safe.
+Items:
+- n: readable name, not the SKU code.
+- a: line total after that item's own discount lines (e.g. "/1709318 5.00-" under it). Never list discount, subtotal, tax, total, membership or "you saved" lines as items.
+- q: count (default 1). Weight-priced lines: q = weight and u = "lb" (or oz/kg); omit u otherwise.
+- t: 1 taxable, 0 not. BJ's T=taxable N=not. Costco A=taxable E/F=exempt. Others: T, TX or * marks taxable. Unsure → 1.
+- c: one of ${cats}. Tips go in the meal's category.
 
-TAX_TOTAL FIELD — READ THIS CAREFULLY:
-- The receipt's summary section (near SUBTOTAL/TOTAL) almost always prints a line labeled "TAX", "SALES TAX", or similar with a dollar amount — e.g. "TAX 1.66". You MUST locate this line and set tax_total to that exact printed number.
-- tax_total is completely separate from the per-item "taxable" flags above — extract it even if only one item on the receipt is taxable, and even if the amount is small.
-- Only set tax_total to null if there is truly no tax line printed anywhere on the receipt (e.g. tax-exempt purchase). Do NOT set it to null merely because you're unsure which items caused it.
-- Sanity-check your reading: subtotal + tax_total should equal (or be within a few cents of) total. If it doesn't, re-read the tax line before finalizing.
-
-DISCOUNT RULES:
-- Item-level discounts appear as a separate line with the same item number and a negative amount (e.g. "/ 1709318   5.00-"). Subtract these from the item's price and return the NET amount. Do NOT include discount lines as separate items.
-- Receipt-level summary discounts ("You saved $X", "Instant savings") are marketing text — IGNORE them entirely.
-- Do NOT include lines for tax, subtotal, total, membership info, or store info as items.
-
-AVAILABLE CATEGORIES (use ONLY these exact id values):
-${catList}
-
-Return this exact JSON shape:
-{
-  "merchant": "store name",
-  "date": "YYYY-MM-DD or null if not visible",
-  "subtotal": number,
-  "tax_total": number or null,
-  "total": number,
-  "payment": "credit|debit|cash|other",
-  "tax_itemized": true or false,
-  "items": [
-    {
-      "name": "readable item name (not the SKU code)",
-      "amount": number (net after any item-level discounts, equals qty * unit_price),
-      "taxable": true or false,
-      "category": "one of the category ids above",
-      "subcategory": "food|tip|tax|discount|other — for dining use tip/tax/food, for grocery use produce/dairy/cleaning etc.",
-      "discount": number or 0,
-      "qty": number (default 1 for regular items; for weight-priced items use the weight e.g. 1.43),
-      "unit": "each" or "lb" or "oz" or "kg" (use "lb" for weight-priced items, "each" for everything else),
-      "unit_price": number (price per unit/lb — for regular items same as amount; for weight items the per-lb price)
-    }
-  ]
+Totals: sub = printed SUBTOTAL, tax = printed TAX amount (null only if no tax line), tot = printed TOTAL. Items should sum to sub and sub + tax should equal tot; if not, re-read before answering.
+d = date YYYY-MM-DD or null. pay = credit, debit, cash or other.
+Several images = overlapping parts of ONE receipt, top to bottom; list lines in the overlap once.`;
 }
 
-SUBCATEGORY RULES:
-- Any tip or gratuity line → subcategory: "tip", keep same category as the meal
-- Any tax line for a specific group → subcategory: "tax"
-- All food/drink menu items → subcategory: "food"
-
-If the receipt is cut off, return what you can. If total not visible, sum items.`;
+function receiptTool() {
+  return {
+    name: 'receipt',
+    description: 'Record the parsed receipt.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        m:   { type: 'string', description: 'merchant' },
+        d:   { type: ['string', 'null'] },
+        sub: { type: ['number', 'null'] },
+        tax: { type: ['number', 'null'] },
+        tot: { type: ['number', 'null'] },
+        pay: { type: 'string', enum: ['credit', 'debit', 'cash', 'other'] },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              n: { type: 'string' },
+              a: { type: 'number' },
+              q: { type: 'number' },
+              u: { type: 'string', enum: ['lb', 'oz', 'kg'] },
+              t: { type: 'integer', enum: [0, 1] },
+              c: { type: 'string', enum: FINANCE_CATS.map(c => c.id) },
+            },
+            required: ['n', 'a', 'c'],
+          },
+        },
+      },
+      required: ['m', 'tot', 'items'],
+    },
+  };
 }
 
-// ── Call Claude Vision API ─────────────────────────────
+// ── Image prep: grayscale JPEG, ≤1568px, tall receipts split in two ──
+function receiptPrepImage(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const W = img.naturalWidth, H = img.naturalHeight;
+      // A long receipt shrunk to 1568px tall makes the text tiny; two halves stay readable.
+      const tiles = H / W > 2.6 ? [[0, 0.54], [0.46, 1]] : [[0, 1]];
+      const parts = [];
+      let bytes = 0;
+      for (const [top, bottom] of tiles) {
+        const sy = Math.round(H * top), sh = Math.round(H * (bottom - top));
+        const scale = Math.min(1, RECEIPT_MAX_SIDE / Math.max(W, sh));
+        const w = Math.round(W * scale), h = Math.round(sh * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+        try { ctx.filter = 'grayscale(1)'; } catch {} // smaller upload; ignored where unsupported
+        ctx.drawImage(img, 0, sy, W, sh, 0, 0, w, h);
+        const b64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+        bytes += b64.length * 0.75;
+        parts.push(b64);
+      }
+      resolve({ parts, kb: Math.round(bytes / 1024) });
+    };
+    img.onerror = () => reject(new Error('Could not read that image.'));
+    img.src = dataUrl;
+  });
+}
+
+// ── One Claude call → raw tool input ───────────────────
+async function receiptCallClaude(model, parts) {
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  const content = parts.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }));
+  content.push({ type: 'text', text: parts.length > 1 ? `${parts.length} overlapping parts of one receipt, top to bottom.` : 'Parse this receipt.' });
+
+  const response = await fetch(RECEIPT_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+    body: JSON.stringify({
+      model,
+      max_tokens: 4096, // only pay for what's used; a low cap silently dropped items on long receipts
+      temperature: 0,
+      system: receiptSystemPrompt(),
+      tools: [receiptTool()],
+      tool_choice: { type: 'tool', name: 'receipt' },
+      messages: [{ role: 'user', content }],
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.type === 'error' || data.error) {
+    throw new Error(data?.error?.message || data?.message || `Request failed (${response.status})`);
+  }
+  const block = (data.content || []).find(b => b.type === 'tool_use');
+  if (!block?.input) throw new Error('Could not read this receipt. Try a clearer photo.');
+  return { raw: block.input, truncated: data.stop_reason === 'max_tokens', usage: data.usage, model };
+}
+
+// Do the numbers add up? Accepts items = subtotal (and sub + tax = total),
+// or items + tax = total (restaurant tips added after the subtotal).
+function receiptCheck(raw) {
+  const items = Array.isArray(raw?.items) ? raw.items : [];
+  const sum = items.reduce((s, i) => s + (Number(i.a) || 0), 0);
+  const num = v => typeof v === 'number' && isFinite(v);
+  const tol = x => Math.max(0.06, Math.abs(x) * 0.005);
+  const tax = num(raw.tax) ? raw.tax : 0;
+  let off = Infinity;
+  if (num(raw.sub)) {
+    const totalsOk = !num(raw.tot) || Math.abs(raw.sub + tax - raw.tot) <= tol(raw.tot);
+    if (totalsOk) off = Math.abs(sum - raw.sub);
+  }
+  if (num(raw.tot)) off = Math.min(off, Math.abs(sum + tax - raw.tot));
+  if (!num(raw.sub) && !num(raw.tot)) off = 0; // nothing printed to check against
+  const ok = items.length > 0 && off <= tol(raw.tot || raw.sub || sum);
+  return { ok, off: items.length ? off : Infinity };
+}
+
+function receiptSmartTitleCase(str) {
+  if (!str || str !== str.toUpperCase()) return str;
+  const KEEP_UPPER = new Set(['KS','3PK','ORG','XL','XXL','LB','OZ','MC','BPA']);
+  return str.trim().split(/\s+/).map(word => {
+    const upper = word.toUpperCase();
+    if (KEEP_UPPER.has(upper)) return upper;
+    if (/^\d/.test(word)) return word.toLowerCase();
+    if (word.length <= 2 && /^[A-Z]+$/.test(word)) return word;
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  }).join(' ');
+}
+
+// Compact tool output → the shape the review screen expects
+function receiptFromRaw(raw) {
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  const num = v => typeof v === 'number' && isFinite(v) ? v : null;
+  const items = (raw.items || []).filter(i => i && i.n).map(i => {
+    const qty = Number(i.q) > 0 ? Number(i.q) : 1;
+    const amount = r2(i.a);
+    const name = receiptSmartTitleCase(String(i.n).trim());
+    return {
+      name,
+      amount,
+      qty,
+      unit: i.u || 'each',
+      unit_price: Number((amount / qty).toFixed(4)),
+      taxable: i.t !== 0,
+      category: FINANCE_CATS.find(c => c.id === i.c) ? i.c : 'other',
+      subcategory: /\b(tip|gratuity)\b/i.test(name) ? 'tip' : '',
+      discount: 0,
+    };
+  });
+
+  // Merge identical each-priced lines (same name + category + unit price) into one row
+  const merged = [], byKey = new Map();
+  items.forEach(item => {
+    if (item.unit !== 'each' || item.amount < 0) { merged.push(item); return; }
+    const key = item.name.toLowerCase() + '|' + item.category + '|' + item.unit_price.toFixed(4);
+    const hit = byKey.get(key);
+    if (hit) { hit.qty += item.qty; hit.amount = r2(hit.amount + item.amount); }
+    else { byKey.set(key, item); merged.push(item); }
+  });
+
+  const parsed = {
+    merchant: raw.m || '',
+    date: raw.d || null,
+    subtotal: num(raw.sub),
+    tax_total: num(raw.tax),
+    total: num(raw.tot),
+    payment: ['credit','debit','cash','other'].includes(raw.pay) ? raw.pay : 'credit',
+    items: merged,
+  };
+  if (parsed.total == null) parsed.total = r2(merged.reduce((s, i) => s + i.amount, 0) + (parsed.tax_total || 0));
+  // Tax line missed but subtotal/total read → back-calculate so tax isn't dropped
+  if (parsed.tax_total == null && parsed.subtotal != null) {
+    const back = r2(parsed.total - parsed.subtotal);
+    if (back > 0.001) parsed.tax_total = back;
+  }
+  return parsed;
+}
+
+// Haiku first; Sonnet only if the numbers don't add up or the reply was cut off.
+async function receiptScan(parts, onStatus) {
+  let best = null, lastErr = null;
+  for (const model of [RECEIPT_MODEL, RECEIPT_MODEL_FALLBACK]) {
+    if (model === RECEIPT_MODEL_FALLBACK) onStatus?.('Double-checking the totals…');
+    let r;
+    try { r = await receiptCallClaude(model, parts); }
+    catch (err) { lastErr = err; continue; }
+    r.chk = receiptCheck(r.raw);
+    console.log('[receipt]', model, r.usage, r.chk, r.truncated ? 'TRUNCATED' : '');
+    const score = x => (x.truncated ? 1e6 : 0) + (x.chk.ok ? 0 : x.chk.off);
+    if (!best || score(r) < score(best)) best = r;
+    if (r.chk.ok && !r.truncated) break;
+  }
+  if (!best) throw lastErr || new Error('Could not read this receipt.');
+  const parsed = receiptFromRaw(best.raw);
+  if (!parsed.items.length) throw new Error('No items found. Make sure the receipt is well-lit and fully visible.');
+  return parsed;
+}
+
+// ── Analyze (single receipt) ───────────────────────────
 async function receiptAnalyze() {
-  if (!_receiptImageB64) return;
+  if (!_receiptImageParts?.length) return;
 
   receiptGoToStep('analyzing');
   const msgEl = document.getElementById('receipt-analyzing-text');
   const steps = ['Reading items and prices…', 'Identifying discounts…', 'Applying tax indicators…', 'Categorizing items…'];
   let stepIdx = 0;
-  const stepTimer = setInterval(() => {
+  if (msgEl) msgEl.textContent = steps[0];
+  let stepTimer = setInterval(() => {
     stepIdx = (stepIdx + 1) % steps.length;
     if (msgEl) msgEl.textContent = steps[stepIdx];
   }, 1400);
 
   try {
-    const { data: { session } } = await supabaseClient.auth.getSession()
-
-    const response = await fetch('https://ykedfxitevfpioplirdy.supabase.co/functions/v1/claude-receipt', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${session.access_token}`,
-      },
-      body: JSON.stringify({
-        model: CLAUDE_MODEL,
-        max_tokens: 1500,
-        system: receiptSystemPrompt(),
-        messages: [{
-          role: 'user',
-          content: [
-            {
-              type: 'image',
-              source: { type: 'base64', media_type: _receiptImageType, data: _receiptImageB64 }
-            },
-            { type: 'text', text: 'Parse this receipt and return JSON only.' }
-          ]
-        }]
-      })
+    const parsed = await receiptScan(_receiptImageParts, msg => {
+      clearInterval(stepTimer);
+      if (msgEl) msgEl.textContent = msg;
     });
-
     clearInterval(stepTimer);
-
-    if (!response.ok) {
-      const errBody = await response.json().catch(() => ({}));
-      const errMsg = errBody?.error?.message || errBody?.message || `Request failed (${response.status})`;
-      throw new Error(errMsg);
-    }
-
-    const data = await response.json();
-
-    // Catch Anthropic-level errors returned with a 200 status
-    // e.g. {"type":"error","error":{"type":"invalid_request_error","message":"..."}}
-    if (data.type === 'error' || data.error) {
-      const errMsg = data.error?.message || data.error || 'Unknown API error';
-      throw new Error(`Anthropic error: ${errMsg}`);
-    }
-
-    // Extract text content — handle truncated JSON gracefully
-    const rawText = (data.content || [])
-      .filter(b => b.type === 'text')
-      .map(b => b.text)
-      .join('');
-
-    // Strip any accidental markdown fences
-    const cleaned = rawText.replace(/```json|```/g, '').trim();
-
-    let parsed;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch {
-      // Attempt to salvage truncated JSON by closing open structures
-      try {
-        const salvaged = cleaned.replace(/,\s*$/, '') + (cleaned.includes('"items"') ? ']}' : '}');
-        parsed = JSON.parse(salvaged);
-      } catch {
-        throw new Error('Receipt too complex or image unclear. Try cropping to show fewer items at once.');
-      }
-    }
-
-    // Validate minimum shape
-    if (!parsed.items || !Array.isArray(parsed.items) || parsed.items.length === 0) {
-      throw new Error('No items found. Make sure the receipt is well-lit and fully visible.');
-    }
-
-    // Fallback: if the model didn't extract tax_total but did read subtotal/total,
-    // back-calculate it so tax isn't silently dropped (or dumped into "difference").
-    if (parsed.tax_total == null && typeof parsed.subtotal === 'number' && typeof parsed.total === 'number') {
-      const backCalc = parseFloat((parsed.total - parsed.subtotal).toFixed(2));
-      if (backCalc > 0.001) parsed.tax_total = backCalc;
-    }
-
-    // Smart title-case: preserves abbreviations (all-caps words ≤3 chars, or known patterns)
-    // e.g. "KS SMOKED SALMON" → "KS Smoked Salmon", "3PK BINS" → "3pk Bins"
-    function smartTitleCase(str) {
-      if (!str) return str;
-      // If not all-caps, leave as-is (AI already handled casing)
-      if (str !== str.toUpperCase()) return str;
-      const KEEP_UPPER = new Set(['KS','3PK','ORG','XL','XXL','LB','OZ','MC','BPA']);
-      return str.trim().split(/\s+/).map(word => {
-        const upper = word.toUpperCase();
-        // Keep abbreviations uppercase: all-caps ≤3 chars, or in known set
-        if (KEEP_UPPER.has(upper)) return upper;
-        if (/^\d/.test(word)) return word.toLowerCase(); // "10LB" → "10lb"
-        if (word.length <= 2 && /^[A-Z]+$/.test(word)) return word; // "KS" etc
-        return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
-      }).join(' ');
-    }
-
-    // Ensure all category ids are valid
-    parsed.items = parsed.items.map(item => ({
-      ...item,
-      name: smartTitleCase(item.name),
-      category: FINANCE_CATS.find(c => c.id === item.category) ? item.category : 'other',
-      taxable: item.taxable !== false,
-      discount: Number(item.discount) || 0,
-      amount: Number(item.amount) || 0
-    }));
-
-    // Silently consolidate identical each-unit items
-    // (same name + category + unit_price, unit=each) → one row with qty summed
-    const consolidated = [];
-    const consolidateMap = new Map();
-    parsed.items.forEach(item => {
-      const isEach = !item.unit || item.unit === 'each';
-      if (!isEach || !item.name || item.amount < 0) {
-        consolidated.push({ ...item }); return;
-      }
-      const key = item.name.trim().toLowerCase() + '|' + (item.category||'other') + '|' + Number(item.unit_price || item.amount).toFixed(4);
-      if (consolidateMap.has(key)) {
-        const existing = consolidateMap.get(key);
-        existing.qty = (existing.qty || 1) + 1;
-        existing.amount = parseFloat((existing.amount + item.amount).toFixed(2));
-      } else {
-        const entry = { ...item, qty: 1, unit: 'each', unit_price: item.unit_price || item.amount };
-        consolidateMap.set(key, entry);
-        consolidated.push(entry);
-      }
-    });
-    parsed.items = consolidated;
-
     _receiptParsed = parsed;
     receiptRenderReview(parsed);
     receiptGoToStep('review');
-
   } catch (err) {
     clearInterval(stepTimer);
     receiptGoToStep('upload');
@@ -6193,38 +6196,17 @@ function receiptQueuePreprocess(idx) {
 
   const reader = new FileReader();
   reader.onload = (ev) => {
-    const dataUrl = ev.target.result;
-    const MAX_BYTES = 3.8 * 1024 * 1024;
-    const rawSize  = (dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75;
-
-    if (rawSize <= MAX_BYTES) {
-      item.b64    = dataUrl.split(',')[1];
-      item.type   = item.file.type || 'image/jpeg';
-      item.status = 'ready';
-      receiptQueueRender();
-      return;
-    }
-
-    const sourceImg = new Image();
-    sourceImg.onload = () => {
-      let { width, height } = sourceImg;
-      const MAX_SIDE = 2000;
-      if (width > MAX_SIDE || height > MAX_SIDE) {
-        const scale = MAX_SIDE / Math.max(width, height);
-        width  = Math.round(width  * scale);
-        height = Math.round(height * scale);
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = width; canvas.height = height;
-      canvas.getContext('2d').drawImage(sourceImg, 0, 0, width, height);
-      let resized = canvas.toDataURL('image/jpeg', 0.92);
-      if ((resized.length * 0.75) > MAX_BYTES) resized = canvas.toDataURL('image/jpeg', 0.85);
-      item.b64    = resized.split(',')[1];
+    receiptPrepImage(ev.target.result).then(({ parts }) => {
+      item.parts  = parts;
+      item.b64    = parts[0];
       item.type   = 'image/jpeg';
       item.status = 'ready';
       receiptQueueRender();
-    };
-    sourceImg.src = dataUrl;
+    }).catch(err => {
+      item.status = 'error';
+      item.errorMsg = err.message;
+      receiptQueueRender();
+    });
   };
   reader.readAsDataURL(item.file);
 }
@@ -6287,7 +6269,7 @@ async function receiptQueueAnalyzeAll() {
 
 async function receiptQueueAnalyzeOne(idx) {
   const item = _receiptQueue[idx];
-  if (!item || !item.b64) {
+  if (!item || !item.parts) {
     _receiptQueue[idx].status = 'error';
     receiptQueueRender();
     return;
@@ -6299,42 +6281,14 @@ async function receiptQueueAnalyzeOne(idx) {
   // Load this image into the global receipt state for the existing analyze path
   _receiptImageB64  = item.b64;
   _receiptImageType = item.type;
+  _receiptImageParts = item.parts;
 
   receiptGoToStep('analyzing');
 
   try {
-    const { data: { session } } = await supabaseClient.auth.getSession();
-    const response = await fetch('https://ykedfxitevfpioplirdy.supabase.co/functions/v1/claude-receipt', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-      body: JSON.stringify({
-        model: CLAUDE_MODEL,
-        max_tokens: 1500,
-        system: receiptSystemPrompt(),
-        messages: [{ role: 'user', content: [
-          { type: 'image', source: { type: 'base64', media_type: _receiptImageType, data: _receiptImageB64 } },
-          { type: 'text', text: 'Parse this receipt and return JSON only.' }
-        ]}]
-      })
-    });
-
-    if (!response.ok) {
-      const errBody = await response.json().catch(() => ({}));
-      throw new Error(errBody?.error?.message || `API error ${response.status}`);
-    }
-
-    const data = await response.json();
-    if (data.type === 'error' || data.error) throw new Error(data.error?.message || 'API error');
-
-    const rawText = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-    const cleaned = rawText.replace(/```json|```/g, '').trim();
-    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
-    const parsed = JSON.parse(jsonMatch?.[0] || cleaned);
-    parsed.items = (parsed.items || []).map(it => ({
-      ...it,
-      amount: Math.abs(Number(it.amount || 0)),
-      category: it.category || 'other'
-    }));
+    const msgEl = document.getElementById('receipt-analyzing-text');
+    if (msgEl) msgEl.textContent = 'Reading items and prices…';
+    const parsed = await receiptScan(item.parts, msg => { if (msgEl) msgEl.textContent = msg; });
 
     item.parsed = parsed;
     item.status = 'review';
@@ -6365,6 +6319,7 @@ function receiptQueueShowReview(idx) {
   _receiptParsed = item.parsed;
   _receiptImageB64  = item.b64;
   _receiptImageType = item.type;
+  _receiptImageParts = item.parts;
   receiptRenderReview(item.parsed);
   receiptGoToStep('review');
 }
