@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.6" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.7" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -2646,7 +2646,8 @@ function financeRenderMerchantChips(){
   const wrap = document.getElementById('fin-merchant-chips');
   if(!wrap) return;
   const current = (document.getElementById('fin-store')?.value || '').trim().toLowerCase();
-  wrap.innerHTML = financeRecentMerchants(8).map(m =>
+  wrap.innerHTML = `<button type="button" class="chip chip-all" onclick="financeOpenMerchantPicker()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>All stores</button>` +
+    financeRecentMerchants(8).map(m =>
     `<button type="button" class="chip${m.toLowerCase()===current?' active':''}" data-merchant="${escapeHtml(m)}" onclick="financeChooseMerchant(this.dataset.merchant)">${escapeHtml(m)}</button>`
   ).join('');
 }
@@ -4889,7 +4890,7 @@ function drilldownRender() {
   if (clearBtn) clearBtn.style.display = (from || to) ? '' : 'none';
 
   const rows = [];
-  const txs = financeState.transactions.filter(t => !t.is_return && t.source !== 'gas');
+  const txs = financeAllTransactions().filter(t => !t.is_return);
 
   txs.forEach(t => {
     if (from && t.date < from) return;
@@ -4928,7 +4929,7 @@ function drilldownRender() {
     const weightStr = (r.lbs || r.oz) ? `<span class="drilldown-weight">${financeItemWeightLabel(r)}</span>` : '';
     const nameHtml = r.name
       ? `<span class="drilldown-item-name">${escapeHtml(r.name)}${weightStr}</span>`
-      : `<span class="drilldown-item-name muted">—</span>`;
+      : `<span class="drilldown-item-name muted">${escapeHtml(r.merchant || '—')}</span>`;
     return `<div class="drilldown-row">
       <div class="drilldown-row-left">
         <div class="drilldown-row-meta">
@@ -7247,21 +7248,38 @@ function financeRenderRecaps(filters) {
     const id = 'month-' + reportMonth.getFullYear() + '-' + reportMonth.getMonth();
     const tx = financeForMonth(all, reportMonth.getFullYear(), reportMonth.getMonth());
     if (tx.length && !(viewingNow && financeRecapDismissed(id))) {
-      const spentFull = financeNetSpentFull(tx);
+      const spent = financeNetSpent(tx); // same basis as Home (Discretionary / All spending)
+      const prevMonth = new Date(reportMonth.getFullYear(), reportMonth.getMonth() - 1, 1);
+      const prevTx = financeForMonth(all, prevMonth.getFullYear(), prevMonth.getMonth());
+      const prevSpent = financeNetSpent(prevTx);
+      const prevName = prevMonth.toLocaleDateString(undefined, { month: 'long' });
       const limit = Number(financeState.settings.monthly_limit || 0);
       const days = new Date(reportMonth.getFullYear(), reportMonth.getMonth() + 1, 0).getDate();
       const spendDays = new Set(tx.filter(t => !t.is_return).map(t => t.date));
-      const totals = financeCategoryTotals(tx);
-      const top = Object.entries(totals).sort((a, b) => b[1] - a[1])[0];
-      const biggest = [...tx].filter(t => !t.is_return).sort((a, b) => financeTrueTotal(b) - financeTrueTotal(a))[0];
       const name = reportMonth.toLocaleDateString(undefined, { month: 'long' });
+      const basis = financeDiscretionaryMode ? ' (discretionary)' : '';
       const lines = [];
-      if (limit) lines.push(spentFull <= limit
-        ? `Finished <strong>${financeFmt(limit - spentFull)} under</strong> your ${financeFmt(limit)} limit.`
-        : `Finished <strong>${financeFmt(spentFull - limit)} over</strong> your ${financeFmt(limit)} limit.`);
-      else lines.push(`Spent <strong>${financeFmt(spentFull)}</strong>.`);
-      if (top) lines.push(`Most went to ${escapeHtml(financeCat(top[0]).label)} (${financeFmt(top[1])}).`);
-      if (biggest) lines.push(`Biggest purchase: ${escapeHtml(biggest.store || '—')}, ${financeFmt(financeTrueTotal(biggest))}.`);
+      // 1. Total, compared with the month before
+      lines.push(`Spent <strong>${financeFmt(spent)}</strong>${basis}` + (prevSpent > 0
+        ? `, ${spent <= prevSpent ? financeFmt(prevSpent - spent) + ' less' : financeFmt(spent - prevSpent) + ' more'} than ${prevName}.`
+        : '.'));
+      if (limit) { const full = financeNetSpentFull(tx); lines.push(full <= limit ? `${financeFmt(limit - full)} under your ${financeFmt(limit)} limit.` : `${financeFmt(full - limit)} over your ${financeFmt(limit)} limit.`); }
+      // 2. What changed most (fixed costs like rent are left out — they barely move and tell you nothing)
+      const fixed = financeExcludedCats();
+      const cur = financeCategoryTotals(tx), prev = financeCategoryTotals(prevTx);
+      const moves = Object.keys({ ...cur, ...prev }).filter(c => !fixed.has(c))
+        .map(c => ({ c, d: (cur[c] || 0) - (prev[c] || 0), base: prev[c] || 0 }))
+        .filter(x => Math.abs(x.d) >= 15).sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
+      if (moves[0]) {
+        const m = moves[0], pct = m.base >= 20 ? ` (${m.d > 0 ? '+' : '−'}${Math.round(Math.abs(m.d) / m.base * 100)}%)` : '';
+        lines.push(`Biggest change: <strong>${escapeHtml(financeCat(m.c).label)}</strong> ${m.d > 0 ? 'up' : 'down'} ${financeFmt(Math.abs(m.d))}${pct} vs ${prevName}.`);
+      }
+      // 3. Biggest one-off purchase (not rent/bills you've excluded, not auto-logged subscriptions)
+      const oneOff = tx.filter(t => !t.is_return && t.notes !== 'Auto-logged subscription'
+        && !(t.splits || []).every(sp => fixed.has(sp.cat)))
+        .sort((x, y) => financeTrueTotal(y) - financeTrueTotal(x))[0];
+      if (oneOff) lines.push(`Biggest purchase: ${escapeHtml(oneOff.store || '—')}, ${financeFmt(financeTrueTotal(oneOff))}.`);
+      // 4. Calm days
       lines.push(`${days - spendDays.size} of ${days} days had no spending.`);
       cards.push(financeRecapCard(id, `${name} in review`, lines, viewingNow));
     }
@@ -7366,7 +7384,7 @@ function financeTxToggle(row) {
 financeRenderCategoryBreakdown = function (txs) {
   const el = document.getElementById('finance-category-breakdown');
   if (!el) return;
-  const totals = financeCategoryTotalsRaw(txs);
+  const totals = financeCategoryTotals(txs); // respects the Discretionary / All spending chip
   const rows = Object.entries(totals).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   if (!rows.length) { el.innerHTML = '<div class="empty">No spending this month.</div>'; return; }
   const sum = rows.reduce((a, [, v]) => a + v, 0);
@@ -7727,7 +7745,7 @@ function financeDismissRecapFromSheet(id) {
 })();
 function financeOpenAllCategories() {
   const txs = financeDashboardTransactions();
-  const totals = financeCategoryTotalsRaw(txs);
+  const totals = financeCategoryTotals(txs);
   const rows = Object.entries(totals).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const sum = rows.reduce((a, [, v]) => a + v, 0);
   appSheetOpen({
@@ -7791,19 +7809,22 @@ function financeUpdateDateLabel() {
 // by code), so the keyboard covered the item you were typing. This uses the visual
 // viewport (the part not covered by the keyboard) to place the field about a third down.
 function financeKeepInView(el) {
+  // Move the page only if the field is actually hidden behind the keyboard (or above
+  // the top), and only as far as needed. No smooth scrolling: animating against
+  // Safari's own scroll is what made it bounce.
   if (!el || !el.getBoundingClientRect) return;
-  const run = () => {
+  clearTimeout(financeKeepInView._run);
+  financeKeepInView._run = setTimeout(() => {
+    if (document.activeElement !== el) return;
     const vv = window.visualViewport;
     const vh = vv ? vv.height : window.innerHeight;
     const vTop = vv ? vv.offsetTop : 0;
     const r = el.getBoundingClientRect();
     const top = r.top - vTop, bottom = r.bottom - vTop;
-    if (top < 80 || bottom > vh - 24) {
-      window.scrollBy({ top: top - vh * 0.3, behavior: financeMotionOK() ? 'smooth' : 'auto' });
-    }
-  };
-  setTimeout(run, 60);   // after focus
-  setTimeout(run, 380);  // after the keyboard finishes opening
+    const margin = 72; // keep a little of the next row visible
+    if (bottom > vh - 16) window.scrollBy(0, bottom - (vh - margin));
+    else if (top < 16) window.scrollBy(0, top - 96);
+  }, 320); // after Safari has done its own scrolling and the keyboard has settled
 }
 document.addEventListener('focusin', e => {
   const el = e.target;
@@ -7823,7 +7844,7 @@ document.addEventListener('focusout', () => {
 if (window.visualViewport) {
   let last = visualViewport.height;
   visualViewport.addEventListener('resize', () => {
-    const shrank = visualViewport.height < last - 80; last = visualViewport.height;
+    const shrank = visualViewport.height < last - 120; last = visualViewport.height;
     const a = document.activeElement;
     if (shrank && a?.matches?.('input, textarea')) financeKeepInView(a);
   });
@@ -7890,13 +7911,74 @@ if (window.visualViewport) {
   };
 })();
 
+// ── All stores: full, searchable list in the sheet ────────
+function financeOpenMerchantPicker() {
+  const stats = {};
+  financeState.transactions.filter(t => !t.is_return && t.store).forEach(t => {
+    const k = t.store;
+    stats[k] = stats[k] || { name: k, n: 0, last: '' };
+    stats[k].n++; if (String(t.date) > stats[k].last) stats[k].last = String(t.date);
+  });
+  const list = Object.values(stats).sort((a, b) => b.last.localeCompare(a.last));
+  appSheetOpen({
+    title: 'All stores',
+    html: `<input class="form-input merchant-search" type="search" placeholder="Search ${list.length} stores" aria-label="Search stores"
+        oninput="financeFilterMerchantPicker(this.value)">
+      <div class="merchant-list" id="merchant-pick-list">${list.map(m => `
+        <button type="button" class="list-row" data-merchant="${escapeHtml(m.name)}" onclick="appSheetClose(true); financeChooseMerchant(this.dataset.merchant)">
+          <span class="list-row-label">${escapeHtml(m.name)}</span>
+          <span class="list-row-value">${m.n}× · ${formatDateShort(m.last)}</span>
+        </button>`).join('') || '<div class="empty">No stores yet.</div>'}</div>`
+  });
+}
+function financeFilterMerchantPicker(q) {
+  q = q.trim().toLowerCase();
+  document.querySelectorAll('#merchant-pick-list .list-row').forEach(r => {
+    r.classList.toggle('hidden', !!q && !r.dataset.merchant.toLowerCase().includes(q));
+  });
+}
+
+// ── Drill-down sheet: tap outside or drag down to close ───
+(function () {
+  let y0 = null, dy = 0;
+  document.addEventListener('touchstart', e => {
+    if (!e.target.closest?.('.drilldown-sheet .app-sheet-grip, .drilldown-header')) return;
+    y0 = e.touches[0].clientY; dy = 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    const sh = document.querySelector('.drilldown-sheet');
+    sh.style.transition = 'none'; sh.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (y0 === null) return;
+    const sh = document.querySelector('.drilldown-sheet');
+    sh.style.transition = ''; sh.style.transform = ''; y0 = null;
+    if (dy > 90) drilldownClose();
+  });
+  // From a Home category: the filters fold away behind one line
+  const _cat = drilldownOpenCategory;
+  drilldownOpenCategory = function () {
+    document.getElementById('drilldown-modal')?.classList.add('compact');
+    return _cat.apply(this, arguments);
+  };
+  const _browse = drilldownOpenBrowse;
+  drilldownOpenBrowse = function () {
+    document.getElementById('drilldown-modal')?.classList.remove('compact');
+    return _browse.apply(this, arguments);
+  };
+})();
+function drilldownShowFilters() { document.getElementById('drilldown-modal')?.classList.remove('compact'); }
+
 </script>
 <!-- ── Drill-down modal (category or merchant) ── -->
 <div id="drilldown-modal" class="drilldown-overlay hidden" onclick="drilldownClose(event)">
   <div class="drilldown-sheet">
+    <div class="app-sheet-grip" aria-hidden="true"></div>
     <div class="drilldown-header">
       <div class="drilldown-title" id="drilldown-title">Browse Items</div>
-      <button class="drilldown-close" type="button" onclick="drilldownClose()">✕</button>
+      <button class="drilldown-close" type="button" onclick="drilldownClose()" aria-label="Close">✕</button>
     </div>
     <div class="drilldown-filters">
       <!-- Dropdowns: category + merchant side by side -->
@@ -7926,7 +8008,7 @@ if (window.visualViewport) {
         </div>
         <button class="small-btn" type="button" id="drilldown-clear-dates" onclick="drilldownClearDates()" style="align-self:flex-end;display:none;">Clear</button>
       </div>
-      <div class="drilldown-summary" id="drilldown-summary"></div>
+      <div class="drilldown-summary-row"><div class="drilldown-summary" id="drilldown-summary"></div><button class="link-btn drilldown-filters-btn" type="button" onclick="drilldownShowFilters()">Filters</button></div>
     </div>
     <div class="drilldown-list" id="drilldown-list"></div>
   </div>
