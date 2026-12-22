@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.10" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.11" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -868,6 +868,7 @@
       </div>
       <input class="form-input ic-name" id="ic-name" placeholder="Item name" list="ic-names" autocomplete="off" enterkeyhint="next" aria-label="Item name">
       <datalist id="ic-names"></datalist>
+      <div class="ic-hint" id="ic-hint" aria-live="polite"></div>
       <div class="ic-math">
         <label class="ic-field ic-qty"><span>Qty</span><input id="ic-qty" type="number" inputmode="decimal" step="1" min="1" enterkeyhint="next"></label>
         <span class="ic-op">×</span>
@@ -890,6 +891,39 @@
         <button class="small-btn danger-btn" id="ic-delete" type="button" onclick="itemCardDelete()">Delete</button>
         <button class="small-btn" id="ic-done" type="button" onclick="itemCardDone()">Done</button>
         <button class="save-btn" id="ic-next" type="button" onclick="itemCardNext()">Add next</button>
+      </div>
+    </div>
+
+    <!-- Fill-up card: same pattern as the item card -->
+    <div class="item-card-backdrop hidden" id="gas-card-backdrop" onclick="gasCardClose()"></div>
+    <div class="item-card hidden" id="gas-card" role="dialog" aria-modal="true" aria-labelledby="gas-card-title">
+      <div class="item-card-head">
+        <span class="item-card-title" id="gas-card-title">Add fill-up</span>
+        <span class="item-card-count"></span>
+        <button class="icon-btn app-sheet-close" type="button" onclick="gasCardClose()" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <input class="form-input ic-name" id="gc-station" list="station-options" placeholder="Station" autocomplete="off" enterkeyhint="next" aria-label="Station">
+      <div class="merchant-chips gc-chips" id="gc-station-chips"></div>
+      <div class="ic-hint" id="gc-hint" aria-live="polite"></div>
+      <div class="ic-math gc-math">
+        <label class="ic-field"><span>$/gal</span><input id="gc-ppg" type="number" inputmode="decimal" step="0.001" min="0" placeholder="0.000" enterkeyhint="next"></label>
+        <span class="ic-op">×</span>
+        <label class="ic-field"><span>Gallons</span><input id="gc-gallons" type="number" inputmode="decimal" step="0.001" min="0" placeholder="0.000" enterkeyhint="next"></label>
+        <span class="ic-op">=</span>
+        <label class="ic-field"><span>Total</span><input id="gc-total" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" enterkeyhint="done"></label>
+      </div>
+      <div class="ic-pills">
+        <label class="date-pill" title="Change date"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="gc-date-label">Today</span><svg class="date-pill-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><input type="date" id="gc-date" aria-label="Date" onchange="gcDateLabel()" onclick="try{this.showPicker()}catch(e){}"></label>
+        <button class="date-pill on" id="gc-full-btn" type="button" aria-pressed="true">Full tank</button>
+        <label class="date-pill gc-odo"><span>Odometer</span><input id="gc-odometer" type="number" inputmode="numeric" step="1" placeholder="optional" aria-label="Odometer"></label>
+      </div>
+      <div class="gc-brand-row"><label class="ic-field"><span>Brand</span><input id="gc-brand" list="brand-options" placeholder="Brand" autocomplete="off" enterkeyhint="next"></label></div>
+      <input type="checkbox" id="gc-full-tank" checked hidden>
+      <input type="hidden" id="gc-address1"><input type="hidden" id="gc-city"><input type="hidden" id="gc-state"><input type="hidden" id="gc-zip">
+      <div class="ic-error" id="gc-error" aria-live="polite"></div>
+      <div class="ic-actions">
+        <button class="small-btn danger-btn" id="gc-delete" type="button" onclick="gasCardDelete()">Delete</button>
+        <button class="save-btn" id="gc-save" type="button" onclick="gasCardSave(this)">Save fill-up</button>
       </div>
     </div>
 
@@ -8316,16 +8350,45 @@ function icNum(v) { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; 
 // Item-name suggestions from everything you've logged (most recent price + category)
 let icKnown = null;
 function icBuildKnown() {
-  icKnown = new Map();
+  // Built from the items already saved in your transactions (newest first).
+  // byStore: "store|item" → last time at that store; any: "item" → last time anywhere.
+  icKnown = { byStore: new Map(), any: new Map() };
   [...financeState.transactions].filter(t => !t.is_return)
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.created_at || '').localeCompare(String(a.created_at || '')))
     .forEach(t => (t.splits || []).forEach(sp => {
-      if (!sp.name) return;
+      if (!sp.name || !(Number(sp.amount) > 0)) return;
       const k = sp.name.trim().toLowerCase();
-      if (!icKnown.has(k)) icKnown.set(k, { name: sp.name.trim(), price: Number(sp.unit_price || sp.amount || 0), cat: sp.cat, taxable: sp.taxable });
+      const w = Number(sp.lbs) > 0 ? { q: Number(sp.lbs), u: 'lb' } : Number(sp.oz) > 0 ? { q: Number(sp.oz), u: 'oz' } : null;
+      const qty = Number(sp.qty) > 0 ? Number(sp.qty) : 1;
+      const rec = {
+        name: sp.name.trim(), store: t.store || '', date: t.date, cat: sp.cat, taxable: sp.taxable,
+        // weighed items remember price per lb/oz; others remember the unit price
+        wrate: w ? Number(sp.amount) / w.q : 0, wunit: w ? w.u : '',
+        price: w ? 0 : (Number(sp.unit_price) > 0 ? Number(sp.unit_price) : Number(sp.amount) / qty), // pre-tax unit price when saved
+      };
+      const sk = (t.store || '').trim().toLowerCase() + '|' + k;
+      if (!icKnown.byStore.has(sk)) icKnown.byStore.set(sk, rec);
+      if (!icKnown.any.has(k)) icKnown.any.set(k, rec);
     }));
-  const dl = $ic('ic-names');
-  if (dl) dl.innerHTML = [...icKnown.values()].slice(0, 400).map(x => `<option value="${escapeHtml(x.name)}"></option>`).join('');
+  icFillNames();
+}
+function icCurrentStore() {
+  return ((IC.ctx === 'edit' ? document.getElementById('edit-fin-store')?.value : document.getElementById('fin-store')?.value) || '').trim();
+}
+function icLookup(name) {
+  if (!icKnown) icBuildKnown();
+  const k = name.trim().toLowerCase(); if (!k) return null;
+  const store = icCurrentStore().toLowerCase();
+  return icKnown.byStore.get(store + '|' + k) || icKnown.any.get(k) || null;
+}
+function icFillNames() {
+  // Suggestions: items you've bought at this store first, then everything else
+  const dl = $ic('ic-names'); if (!dl || !icKnown) return;
+  const store = icCurrentStore().toLowerCase();
+  const here = [], seen = new Set();
+  icKnown.byStore.forEach((r, key) => { if (key.startsWith(store + '|')) { here.push(r.name); seen.add(r.name.toLowerCase()); } });
+  const rest = [...icKnown.any.values()].filter(r => !seen.has(r.name.toLowerCase())).map(r => r.name);
+  dl.innerHTML = [...here, ...rest].slice(0, 400).map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
 }
 
 function icReadLine(line, ctx) {
@@ -8419,7 +8482,9 @@ function icRefreshSummaries() { document.querySelectorAll('#fin-item-lines .fin-
 function itemCardOpen({ ctx = 'add', line = null } = {}) {
   if (!icKnown) icBuildKnown();
   icPurgeBlank();
-  IC.ctx = ctx; IC.line = line; IC.taxTouched = !!line; IC.last = 'price';
+  IC.ctx = ctx; IC.line = line; IC.taxTouched = !!line; IC.last = 'price'; IC.rate = 0; IC.rateUnit = '';
+  if ($ic('ic-hint')) $ic('ic-hint').textContent = '';
+  icFillNames();
   const isNew = !line;
   if (isNew && ctx === 'add' && !$ic('item-card').classList.contains('hidden')) { /* keep count */ } else if (isNew) IC.added = 0;
   const cat = isNew ? financeItemDefaultCat() : null;
@@ -8445,7 +8510,7 @@ function itemCardOpen({ ctx = 'add', line = null } = {}) {
   $ic('item-card-backdrop').classList.remove('hidden');
   document.body.classList.add('item-card-open');
   icPlace();
-  if (isNew) setTimeout(() => $ic('ic-name').focus(), 30);
+  if (isNew) setTimeout(() => $ic('ic-name').focus(), 80); // after any page-level focus (e.g. the store field)
 }
 function icCount() {
   const n = document.querySelectorAll('#fin-item-lines .fin-item-line').length;
@@ -8504,14 +8569,38 @@ function icRecalc(src) {
   icWeightNote();
 }
 function icNameCommitted() {
-  const k = $ic('ic-name').value.trim().toLowerCase();
-  const hit = icKnown?.get(k);
-  if (hit && !$ic('ic-price').value) {
+  const hit = icLookup($ic('ic-name').value);
+  const hint = $ic('ic-hint');
+  if (!hit) { if (hint) hint.textContent = ''; return; }
+  const here = hit.store && hit.store.toLowerCase() === icCurrentStore().toLowerCase();
+  const when = hit.date ? formatDateShort(hit.date) : '';
+  if (hit.cat) { $ic('ic-cat').value = hit.cat; icCatChanged(false); }
+  if (typeof hit.taxable === 'boolean') { icSetTax(hit.taxable); IC.taxTouched = true; }
+  if (hit.wrate > 0) {
+    // Weighed item: remember $/lb, ask for today's weight, total follows
+    IC.rate = hit.wrate; IC.rateUnit = hit.wunit;
+    $ic('ic-wunit').value = hit.wunit; icShowWeight(true);
+    if (!$ic('ic-total').value) { $ic('ic-price').value = ''; }
+    if (hint) hint.textContent = `Last ${here ? 'here' : 'at ' + hit.store}: ${financeFmt(hit.wrate)}/${hit.wunit}${when ? ' · ' + when : ''}`;
+    if (!$ic('ic-wqty').value) setTimeout(() => $ic('ic-wqty').focus(), 0);
+    icRecalcWeight();
+  } else if (!$ic('ic-price').value) {
     $ic('ic-price').value = hit.price ? +hit.price.toFixed(2) : '';
-    if (hit.cat) { $ic('ic-cat').value = hit.cat; icCatChanged(false); }
-    if (typeof hit.taxable === 'boolean') { icSetTax(hit.taxable); IC.taxTouched = true; }
+    if (hint) hint.textContent = `Last ${here ? 'here' : 'at ' + hit.store}: ${financeFmt(hit.price)}${when ? ' · ' + when : ''}`;
     icRecalc('price');
   }
+}
+function icRecalcWeight() {
+  // With a remembered $/lb, today's weight sets the total (until you type a total yourself)
+  const w = icNum($ic('ic-wqty').value);
+  if (IC.rate > 0 && w > 0 && IC.last !== 'total') {
+    const unitNow = $ic('ic-wunit').value;
+    const rate = unitNow === IC.rateUnit ? IC.rate : (unitNow === 'oz' ? IC.rate / 16 : IC.rate * 16);
+    const t = +(w * rate).toFixed(2);
+    $ic('ic-total').value = t.toFixed(2);
+    $ic('ic-price').value = +(t / (icNum($ic('ic-qty').value) || 1)).toFixed(2);
+  }
+  icWeightNote();
 }
 function icValues() {
   const qty = icNum($ic('ic-qty').value) || 1;
@@ -8571,7 +8660,8 @@ function itemCardNext() {
   const cat = $ic('ic-cat').value;
   $ic('ic-name').value = ''; $ic('ic-qty').value = 1; $ic('ic-price').value = ''; $ic('ic-total').value = '';
   $ic('ic-wqty').value = ''; icShowWeight(false);
-  IC.taxTouched = false; IC.last = 'price'; icSetTax(itemTaxDefault(cat)); icCatChanged(false);
+  IC.taxTouched = false; IC.last = 'price'; IC.rate = 0; IC.rateUnit = ''; $ic('ic-hint').textContent = '';
+  icSetTax(itemTaxDefault(cat)); icCatChanged(false);
   icCount();
   const card = $ic('item-card');
   if (financeMotionOK()) { card.classList.remove('ic-flash'); void card.offsetWidth; card.classList.add('ic-flash'); }
@@ -8596,7 +8686,7 @@ document.addEventListener('keydown', e => {
   const id = e.target.id;
   if (!['ic-name', 'ic-qty', 'ic-price', 'ic-total', 'ic-wqty'].includes(id)) return;
   e.preventDefault();
-  if (id === 'ic-name') { icNameCommitted(); $ic('ic-price').focus(); }
+  if (id === 'ic-name') { icNameCommitted(); if (!(IC.rate > 0)) $ic('ic-price').focus(); }
   else if (id === 'ic-qty') $ic('ic-price').focus();
   else itemCardNext();
 });
@@ -8604,16 +8694,16 @@ document.addEventListener('input', e => {
   if (e.target.id === 'ic-qty') icRecalc('qty');
   else if (e.target.id === 'ic-price') icRecalc('price');
   else if (e.target.id === 'ic-total') icRecalc('total');
-  else if (e.target.id === 'ic-wqty') icWeightNote();
-  else if (e.target.id === 'ic-name' && icKnown?.has(e.target.value.trim().toLowerCase())) icNameCommitted();
+  else if (e.target.id === 'ic-wqty') icRecalcWeight();
+  else if (e.target.id === 'ic-name') { if (icLookup(e.target.value)) icNameCommitted(); else { $ic('ic-hint').textContent = ''; } }
 });
 // Tapping a number in the card selects it, so typing replaces a suggested price
 document.addEventListener('focusin', e => {
-  if (['ic-qty', 'ic-price', 'ic-total', 'ic-wqty'].includes(e.target.id)) setTimeout(() => { try { e.target.select(); } catch (_) {} }, 0);
+  if (['ic-qty', 'ic-price', 'ic-total', 'ic-wqty'].includes(e.target.id) && e.target.value !== '') { const t = e.target; setTimeout(() => { try { t.select(); } catch (_) {} }, 0); }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'ic-cat') icCatChanged(true);
-  if (e.target.id === 'ic-wunit') icWeightNote();
+  if (e.target.id === 'ic-wunit') icRecalcWeight();
   if (e.target.id === 'ic-name') icNameCommitted();
 });
 document.addEventListener('click', e => {
@@ -8644,6 +8734,147 @@ setTimeout(icPurgeBlank, 0);
   };
   const _clear = financeClearForm;
   financeClearForm = function () { const r = _clear.apply(this, arguments); itemCardClose(); icKnown = null; return r; };
+})();
+
+// ══════════════════════════════════════════════════════════
+// Fill-up card — same pattern as the item card
+// Fields use the "gc-" prefix so readFormEntry('gc') builds the entry,
+// and saving goes through the existing saveEntryToCloud / updateEntryInCloud.
+// ══════════════════════════════════════════════════════════
+const GC = { id: null, last: 'ppg' };
+const $g = id => document.getElementById(id);
+function gasCardOpen(id = null) {
+  const e = id ? entries.find(x => String(x.id) === String(id)) : null;
+  GC.id = e ? e.id : null; GC.last = 'ppg';
+  const v = (k, d = '') => (e && e[k] != null ? e[k] : d);
+  $g('gc-station').value = v('station');
+  $g('gc-brand').value = v('brand');
+  $g('gc-ppg').value = e ? Number(e.ppg).toFixed(3) : '';
+  $g('gc-gallons').value = e ? Number(e.gallons).toFixed(3) : '';
+  $g('gc-total').value = e ? Number(e.total).toFixed(2) : '';
+  $g('gc-odometer').value = v('odometer');
+  $g('gc-date').value = e ? e.date : toDateKey(new Date());
+  ['address1', 'city', 'state', 'zip'].forEach(k => { $g('gc-' + k).value = v(k); });
+  gcSetFull(e ? e.full_tank !== false : true);
+  gcDateLabel();
+  $g('gc-error').textContent = ''; $g('gc-hint').textContent = '';
+  $g('gas-card-title').textContent = e ? 'Edit fill-up' : 'Add fill-up';
+  $g('gc-delete').classList.toggle('hidden', !e);
+  $g('gc-save').textContent = e ? 'Save changes' : 'Save fill-up';
+  $g('gc-station-chips').innerHTML = uniqueByRecent('station').slice(0, 8).map(st =>
+    `<button type="button" class="chip" data-v="${escapeHtml(st)}" onclick="gcPickStation(this.dataset.v)">${escapeHtml(st)}</button>`).join('');
+  gcChipActive();
+  if (e) gcHint();
+  $g('gas-card').classList.remove('hidden');
+  $g('gas-card-backdrop').classList.remove('hidden');
+  document.body.classList.add('item-card-open');
+  gcPlace();
+  if (!e) setTimeout(() => $g('gc-station').focus(), 80);
+}
+function gasCardClose() {
+  $g('gas-card').classList.add('hidden');
+  $g('gas-card-backdrop').classList.add('hidden');
+  document.body.classList.remove('item-card-open');
+  document.activeElement?.blur?.();
+}
+function gcPlace() {
+  const card = $g('gas-card'); if (!card || card.classList.contains('hidden')) return;
+  const vv = window.visualViewport;
+  card.style.top = ((vv ? vv.offsetTop : 0) + 10) + 'px';
+  card.style.maxHeight = ((vv ? vv.height : window.innerHeight) - 20) + 'px';
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', gcPlace); visualViewport.addEventListener('scroll', gcPlace); }
+function gcSetFull(on) { $g('gc-full-tank').checked = on; $g('gc-full-btn').classList.toggle('on', on); $g('gc-full-btn').textContent = on ? 'Full tank' : 'Partial fill'; $g('gc-full-btn').setAttribute('aria-pressed', String(on)); }
+function gcDateLabel() {
+  const v = $g('gc-date').value, today = toDateKey(new Date());
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  $g('gc-date-label').textContent = !v || v === today ? 'Today' : v === toDateKey(y) ? 'Yesterday' : new Date(v + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+function gcChipActive() { const st = $g('gc-station').value.trim(); document.querySelectorAll('#gc-station-chips .chip').forEach(c => c.classList.toggle('active', c.dataset.v === st)); }
+function gcStationFill() {
+  // Brand and address come from the last time you used this station
+  const rec = latestStationMap().get($g('gc-station').value.trim());
+  if (rec) {
+    $g('gc-brand').value = rec.brand || $g('gc-brand').value;
+    ['address1', 'city', 'state', 'zip'].forEach(k => { $g('gc-' + k).value = rec[k] || ''; });
+  }
+  gcChipActive(); gcHint();
+}
+function gcHint() {
+  const rec = latestStationMap().get($g('gc-station').value.trim());
+  $g('gc-hint').textContent = rec ? `Last here: $${Number(rec.ppg).toFixed(3)}/gal · ${formatDateShort(rec.date)}${rec.odometer ? ' · ' + Number(rec.odometer).toLocaleString() + ' mi' : ''}` : '';
+}
+function gcPickStation(st) { $g('gc-station').value = st; gcStationFill(); $g('gc-ppg').focus(); }
+function gcRecalc(src) {
+  const p = icNum($g('gc-ppg').value), g = icNum($g('gc-gallons').value), t = icNum($g('gc-total').value);
+  if (src === 'ppg' || src === 'gallons') {
+    if (p && g) $g('gc-total').value = (p * g).toFixed(2);
+    else if (t && src === 'ppg' && p && GC.last === 'total') $g('gc-gallons').value = (t / p).toFixed(3);
+    else if (t && src === 'gallons' && g && GC.last === 'total') $g('gc-ppg').value = (t / g).toFixed(3);
+  } else if (src === 'total' && t) {
+    if (p) $g('gc-gallons').value = (t / p).toFixed(3);
+    else if (g) $g('gc-ppg').value = (t / g).toFixed(3);
+  }
+  if (src === 'total') GC.last = 'total';
+  $g('gc-error').textContent = '';
+}
+async function gasCardSave(btn) {
+  if (!$g('gc-brand').value.trim()) gcStationFill();
+  const entry = readFormEntry('gc', GC.id);
+  if (!entry) {
+    const miss = !$g('gc-station').value.trim() ? 'Pick a station.' : !$g('gc-brand').value.trim() ? 'Add the brand.' : 'Enter two of $/gal, gallons and total.';
+    $g('gc-error').textContent = miss;
+    return;
+  }
+  btn.disabled = true;
+  try {
+    if (GC.id) await updateEntryInCloud(entry);
+    else { entry.id = crypto.randomUUID?.() || String(Date.now()); await saveEntryToCloud(entry); }
+    await loadEntriesFromCloud();
+    gasCardClose();
+    if (navigator.vibrate) navigator.vibrate(10);
+    appToast(`${GC.id ? 'Updated' : 'Saved'} ${financeFmt(entry.total)} at ${entry.station}`);
+    if (document.getElementById('tab-gas')?.classList.contains('active')) renderGasOverview();
+  } catch (err) {
+    console.error('Fill-up save failed:', err);
+    $g('gc-error').textContent = 'Could not save. Check your connection and try again.';
+  } finally { btn.disabled = false; }
+}
+function gasCardDelete() {
+  const e = entries.find(x => String(x.id) === String(GC.id)); if (!e) return gasCardClose();
+  gasCardClose(); softDeleteEntry(e.id, `${e.brand} fill-up`);
+}
+document.addEventListener('input', e => {
+  if (e.target.id === 'gc-ppg') gcRecalc('ppg');
+  else if (e.target.id === 'gc-gallons') gcRecalc('gallons');
+  else if (e.target.id === 'gc-total') gcRecalc('total');
+  else if (e.target.id === 'gc-station') { if (latestStationMap().has(e.target.value.trim())) gcStationFill(); else { gcChipActive(); $g('gc-hint').textContent = ''; } }
+});
+document.addEventListener('focusin', e => {
+  if (['gc-ppg', 'gc-gallons', 'gc-total', 'gc-odometer'].includes(e.target.id) && e.target.value !== '') { const t = e.target; setTimeout(() => { try { t.select(); } catch (_) {} }, 0); }
+});
+document.addEventListener('click', e => { if (e.target.closest?.('#gc-full-btn')) gcSetFull(!$g('gc-full-tank').checked); });
+document.addEventListener('keydown', e => {
+  if ($g('gas-card')?.classList.contains('hidden')) return;
+  if (e.key === 'Escape') { gasCardClose(); return; }
+  if (e.key !== 'Enter') return;
+  const order = { 'gc-station': 'gc-ppg', 'gc-brand': 'gc-ppg', 'gc-ppg': 'gc-gallons', 'gc-gallons': null, 'gc-total': null };
+  if (!(e.target.id in order)) return;
+  e.preventDefault();
+  if (e.target.id === 'gc-station') gcStationFill();
+  const next = order[e.target.id];
+  if (next) $g(next).focus(); else gasCardSave($g('gc-save'));
+});
+// Every way into "add / edit a fill-up" now opens the card
+(function () {
+  const _sgt = switchGasTab;
+  switchGasTab = function (name) { if (name === 'log') { gasCardOpen(); return; } return _sgt.apply(this, arguments); };
+  gasEditEntry = function (id) { appSheetClose(true); gasCardOpen(id); };
+  const _go = navGo;
+  navGo = function (dest) {
+    if (dest === 'add-gas') { navCloseSheets(); if (!document.getElementById('tab-gas')?.classList.contains('active')) { switchTab('gas'); switchGasTab('dashboard'); } gasCardOpen(); return; }
+    return _go.apply(this, arguments);
+  };
 })();
 
 </script>
