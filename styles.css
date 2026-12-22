@@ -3450,3 +3450,44 @@ body.typing .app { padding-bottom: 55vh; }
 .merchant-search { margin-bottom: var(--sp-2); border-radius: 999px; }
 .merchant-list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .merchant-list .list-row.hidden { display: none; }
+
+/* While the keyboard is up, hide the tab bar (iOS can float it above the keyboard)
+   and let the Save bar sit at the bottom edge instead */
+body.typing .bottom-nav { display: none; }
+body.typing .save-bar { bottom: var(--sp-2); }
+
+/* ── Gas: same shape as Home ── */
+.gas-view-toggle { margin-bottom: var(--sp-3); }
+#gas-hero .hero-amount { font-size: 38px; }
+.gas-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.gas-add { width: 100%; justify-content: center; margin-top: var(--sp-3); min-height: 44px; }
+.gas-row {
+  display: flex; align-items: center; gap: var(--sp-3); width: 100%;
+  padding: var(--sp-3) var(--sp-1); border: none; border-bottom: 1px solid var(--border); background: none;
+  font: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+.gas-row:last-child { border-bottom: none; }
+#gas-recent { margin-bottom: var(--sp-3); }
+.section-head .link-btn { font-size: var(--fs-xs); }
+.addr-details > summary { list-style: none; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; margin-top: var(--sp-2); }
+.addr-details > summary::-webkit-details-marker { display: none; }
+.addr-details[open] > summary { margin-bottom: var(--sp-3); }
+.addr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#gas-log .merchant-chips { margin-top: 2px; }
+/* 5 tiles in the + menu: the last one spans the row */
+.sheet-grid .sheet-tile:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 64px; flex-direction: row; }
+/* Gas history: the desktop table has no room on phones */
+@media (max-width: 760px) { #gas-history .desktop-table-wrap { display: none; } }
+.gas-hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.gas-hero-top .today-log { margin-top: 4px; }
+#gas-mobile-list { display: block !important; }
+#gas-mobile-list .day-group { margin-bottom: var(--sp-3); }
+.gas-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-3); }
+.gas-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: var(--sp-2); }
+.gas-edit-actions { margin-top: var(--sp-3); }
+.gas-edit-actions .save-btn { flex: 1; }
+/* One fill-up list for every screen size (the old table edited inline and was hidden on phones) */
+#gas-history .desktop-table-wrap { display: none !important; }
+.app-sheet-body .gas-edit-grid, .app-sheet-body .addr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.app-sheet-body .gas-edit-grid .form-group { margin: 0; }
+.repair-row { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
