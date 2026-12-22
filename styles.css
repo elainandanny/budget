@@ -3560,3 +3560,18 @@ body.item-card-open .bottom-nav { display: none; }
 .ic-actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-1); }
 .ic-actions .save-btn { flex: 1; min-height: 46px; border-radius: 999px; }
 .ic-actions .small-btn { min-height: 46px; border-radius: 999px; padding: 0 18px; }
+.ic-hint { font-size: var(--fs-xs); color: var(--muted); margin: -4px 2px var(--sp-2); }
+.ic-hint:empty { display: none; }
+
+/* ── Fill-up card ── */
+.gc-chips { margin: -2px 0 var(--sp-2); }
+.gc-math { grid-template-columns: minmax(0,1fr) 12px minmax(0,1fr) 12px minmax(0,1fr); }
+.gc-odo { gap: 6px; }
+.gc-odo span { color: var(--muted); font-weight: 600; }
+.gc-odo input { width: 84px; border: none; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--text); text-align: right; -moz-appearance: textfield; }
+.gc-odo input:focus { outline: none; }
+.gc-odo input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.gc-brand-row { margin-bottom: var(--sp-2); }
+.gc-brand-row .ic-field input { text-align: left; font-weight: 600; }
+#gas-card .ic-pills button.date-pill { color: var(--muted); }
+#gas-card .ic-pills button.date-pill.on { color: #2f6fb3; }
