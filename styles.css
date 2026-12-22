@@ -3425,3 +3425,28 @@ body.logged-in .sticky-bar { margin-top: 0; }
 .save-bar .save-msg:empty { display: none; }
 /* While typing, leave room under the form so fields can scroll above the keyboard */
 body.typing .app { padding-bottom: 55vh; }
+
+/* ══════════════════════════════════════════════════════════════
+   Fixes (Dec 22)
+   ══════════════════════════════════════════════════════════════ */
+
+/* Sheets never cover the whole screen: there's always backdrop above to tap out */
+.app-sheet { max-height: 80vh; max-height: 80dvh; }
+.drilldown-sheet { max-height: 80vh; max-height: 80dvh; background: var(--bg); }
+.drilldown-sheet { animation: sheet-spring 0.32s cubic-bezier(.3,1.25,.5,1); transition: transform 0.2s ease-out; padding-bottom: var(--safe-bottom); }
+.drilldown-header { border-bottom: none; padding: 6px 16px 8px; touch-action: none; }
+.drilldown-close { width: 34px; height: 34px; background: var(--surface); border: 1px solid var(--border); }
+.drilldown-summary-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.drilldown-summary-row .drilldown-summary { margin-top: 0; }
+.drilldown-filters-btn { font-size: var(--fs-xs); display: none; }
+.drilldown-overlay.compact .drilldown-filters > *:not(.drilldown-summary-row) { display: none; }
+.drilldown-overlay.compact .drilldown-filters-btn { display: inline; }
+.drilldown-overlay.compact .drilldown-filters { padding-top: 0; }
+.drilldown-filters { padding-left: 16px; padding-right: 16px; }
+
+/* All stores */
+.chip-all { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.chip-all svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.merchant-search { margin-bottom: var(--sp-2); border-radius: 999px; }
+.merchant-list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.merchant-list .list-row.hidden { display: none; }
