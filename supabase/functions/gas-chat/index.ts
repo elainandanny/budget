@@ -60,7 +60,9 @@ HOW TO READ THE DATA
 - spent_all includes everything. spent_discretionary leaves out meta.excluded_from_discretionary (fixed costs such as rent). The app is currently showing "${showing}" — use that basis for "how much did I spend" questions unless the user asks otherwise, and say which basis you used in a few words.
 - transactions.rows only covers transactions.window (plus any store or item the question names). Use rows for details inside that window; for anything outside it use the monthly, store and item summaries.
 - Negative totals are returns or price matches and reduce spending.
-- Gas fill-ups are in gas.* and are ALREADY counted in the monthly totals as category "Gas". Never add them twice.
+- Pre-computed numbers are exact: copy them as-is. Only count or add up rows yourself when no pre-computed number answers the question, and then only rows inside the requested dates — double-check the dates of every row you use.
+- For gas by month (fill-ups, gallons, spend, price per gallon, MPG) use gas.by_month. gas.fillups_in_window lists the individual fill-ups for the question's dates.
+- Gas fill-ups are ALREADY counted in the monthly spending totals as category "Gas". Never add them twice.
 - items lists each item's recent purchases with store, date and pre-tax unit price (weighed items show a price per lb or oz). Use it for price questions: where something is cheapest, how a price changed, how often it's bought.
 - meta.monthly_limit and meta.this_month_on_pace_spend tell you if the user is on track; meta.category_budgets are per-category limits.
 - Never invent or estimate numbers that aren't in the data. If the data can't answer, say what's missing in one short sentence and suggest what to track.
