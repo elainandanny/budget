@@ -48,7 +48,7 @@
       <button class="sticky-month-btn" type="button" onclick="financeChangeMonth(1)" aria-label="Next month">›</button>
     </div>
     <div class="sticky-bar-right">
-      <button class="chip hidden" id="sticky-now-btn" type="button" onclick="financeGoNow()">This month</button>
+      <button class="chip hidden" id="sticky-now-btn" type="button" onclick="financeGoNow()">Now</button>
       <button class="chip" id="sticky-disc-btn" type="button" onclick="financeToggleDiscretionary()">Discretionary</button>
     </div>
   </div>
@@ -77,8 +77,8 @@
         <div id="finance-dashboard" class="finance-panel active">
           <!-- Hero: left to spend + pace (rendered by financeRenderDashboard) -->
           <div id="finance-metrics" class="hero-card"></div>
-
-          <div class="chart-card"><div class="section-title">Smart insights</div><div id="finance-insights"></div></div>
+          <div id="finance-week"></div>
+          <div id="finance-recaps"></div>
 
           <details class="dash-section" data-key="categories" open>
             <summary><span class="section-title">Where it went</span></summary>
@@ -297,14 +297,19 @@
         </div>
 
         <div id="finance-history" class="finance-panel">
+          <div class="history-toolbar">
+            <label class="search-field">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input class="form-input" id="fin-history-search" type="search" oninput="financeRenderHistory()" placeholder="Search store, note, category" aria-label="Search history">
+            </label>
+            <button class="icon-btn" id="finance-history-filter-toggle-btn" type="button" onclick="financeToggleHistoryFilters()" aria-label="Filters" aria-expanded="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="icon-btn-badge hidden" id="finance-history-filter-count"></span></button>
+            <button class="icon-btn" type="button" onclick="drilldownOpenBrowse()" aria-label="Browse items" title="Browse items">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg></button>
+          </div>
           <div class="filter-card history-filter-card collapsed" id="finance-history-filter-card">
-            <div class="filter-header mb-12">
-              <div class="section-title">Finance history filters</div>
-              <button class="small-btn filter-toggle" id="finance-history-filter-toggle-btn" type="button" onclick="financeToggleHistoryFilters()">Expand filters</button>
-            </div>
             <div class="history-controls finance-history-controls">
               <div class="form-group"><label class="form-label">Merchant</label><select class="form-select" id="fin-history-merchant" onchange="financeRenderHistory()"><option value="">All merchants</option></select></div>
-              <div class="form-group"><label class="form-label">Search</label><input class="form-input" id="fin-history-search" oninput="financeRenderHistory()" placeholder="Merchant, note, category"></div>
               <div class="form-group"><label class="form-label">Category</label><select class="form-select" id="fin-history-cat" onchange="financeRenderHistory()"></select></div>
               <div class="form-group"><label class="form-label">Type</label><select class="form-select" id="fin-history-type" onchange="financeRenderHistory()"><option value="">All types</option><option value="expense">Expenses</option><option value="return">Returns</option><option value="gas">Gas imports</option></select></div>
               <div class="form-group"><label class="form-label">Payment</label><select class="form-select" id="fin-history-payment" onchange="financeRenderHistory()"><option value="">All payments</option><option value="credit">Credit Card</option><option value="debit">Debit Card</option><option value="cash">Cash</option><option value="other">Other</option><option value="gas">Gas</option></select></div>
@@ -316,9 +321,6 @@
           </div>
 
           <div class="summary-line" id="finance-history-summary"></div>
-          <div style="margin-bottom:12px;">
-            <button class="small-btn" type="button" onclick="drilldownOpenBrowse()" style="font-size:13px;padding:8px 14px;">🔍 Browse items</button>
-          </div>
           <div class="tx-list" id="finance-history-list"></div>
         </div>
 
@@ -358,7 +360,7 @@
             <div id="budget-rec-body"></div>
           </div>
 
-          <div class="chart-card" id="finance-category-budget-card"><div class="filter-header"><div class="section-title">Category budgets</div><button class="small-btn filter-toggle" id="finance-category-budget-toggle-btn" type="button" onclick="financeToggleCategoryBudgetCard()">Hide</button></div><div class="category-budget-body"><div class="budget-list" id="finance-category-budgets"></div><button class="save-btn" type="button" onclick="financeSaveCategoryBudgets()">Save category budgets</button><span class="save-msg" id="fin-cat-budget-msg"></span></div></div>
+          <div class="chart-card" id="finance-category-budget-card"><div class="filter-header"><div class="section-title">Category budgets</div><button class="small-btn filter-toggle" id="finance-category-budget-toggle-btn" type="button" onclick="financeToggleCategoryBudgetCard()">Hide</button></div><div class="category-budget-body"><div class="ring-grid" id="finance-category-rings"></div><details class="cat-budget-edit" id="finance-category-budget-edit"><summary class="small-btn" onclick="this.parentElement.dataset.touched='1'">Edit category budgets</summary><div class="budget-list" id="finance-category-budgets"></div><button class="save-btn" type="button" onclick="financeSaveCategoryBudgets()">Save category budgets</button><span class="save-msg" id="fin-cat-budget-msg"></span></details></div></div>
           <div class="chart-grid">
             <div class="chart-card"><div class="section-title">Savings goals</div><div id="finance-goals-list"></div><div id="finance-goal-form" class="goal-form hidden"><div class="form-row"><div class="form-group"><label class="form-label">Goal name</label><input class="form-input" id="fin-goal-name"></div><div class="form-group"><label class="form-label">Target</label><input class="form-input" type="number" step="1" id="fin-goal-target"></div></div><div class="form-row"><div class="form-group"><label class="form-label">Saved so far</label><input class="form-input" type="number" step="1" id="fin-goal-current"></div><div class="form-group"><label class="form-label">Target date</label><input class="form-input" type="date" id="fin-goal-date"></div></div><div class="btn-row"><button class="save-btn" type="button" onclick="financeSaveGoal()">Save goal</button><button class="small-btn" type="button" onclick="financeToggleGoalForm()">Cancel</button><span class="save-msg" id="fin-goal-msg"></span></div></div><button class="small-btn" type="button" onclick="financeToggleGoalForm()">+ New goal</button></div>
             <div class="chart-card"><div class="section-title">Annual monthly spending</div><div class="heatmap-grid" id="finance-heatmap-grid"></div></div>
@@ -843,17 +845,17 @@
     <div class="sheet-backdrop hidden" id="sheet-backdrop" onclick="navCloseSheets()"></div>
     <div class="sheet hidden" id="sheet-add" role="dialog" aria-label="Add">
       <div class="sheet-grid">
-        <button type="button" class="sheet-tile" onclick="navGo('add-expense')"><span class="sheet-ico">🧾</span><span>Expense</span></button>
-        <button type="button" class="sheet-tile" onclick="navGo('scan')"><span class="sheet-ico">📷</span><span>Scan receipt</span></button>
-        <button type="button" class="sheet-tile" onclick="navGo('add-return')"><span class="sheet-ico">↩️</span><span>Return / price match</span></button>
-        <button type="button" class="sheet-tile" onclick="navGo('add-income')"><span class="sheet-ico">💵</span><span>Income</span></button>
+        <button type="button" class="sheet-tile" onclick="navGo('add-expense')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span><span>Expense</span></button>
+        <button type="button" class="sheet-tile" onclick="navGo('scan')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></span><span>Scan receipt</span></button>
+        <button type="button" class="sheet-tile" onclick="navGo('add-return')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></span><span>Return / price match</span></button>
+        <button type="button" class="sheet-tile" onclick="navGo('add-income')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/></svg></span><span>Income</span></button>
       </div>
     </div>
     <div class="sheet hidden" id="sheet-more" role="dialog" aria-label="More">
-      <button type="button" class="sheet-row" data-nav="subs" onclick="navGo('subs')"><span class="sheet-ico">🔁</span>Subscriptions</button>
-      <button type="button" class="sheet-row" data-nav="gas" onclick="navGo('gas')"><span class="sheet-ico">⛽</span>Gas</button>
-      <button type="button" class="sheet-row" data-nav="chat" onclick="navGo('chat')"><span class="sheet-ico">💬</span>AI chat</button>
-      <button type="button" class="sheet-row" data-nav="settings" onclick="navGo('settings')"><span class="sheet-ico">⚙️</span>Settings</button>
+      <button type="button" class="sheet-row" data-nav="subs" onclick="navGo('subs')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/></svg></span>Subscriptions</button>
+      <button type="button" class="sheet-row" data-nav="gas" onclick="navGo('gas')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12"/><path d="M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 7h4"/></svg></span>Gas</button>
+      <button type="button" class="sheet-row" data-nav="chat" onclick="navGo('chat')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg></span>AI chat</button>
+      <button type="button" class="sheet-row" data-nav="settings" onclick="navGo('settings')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Settings</button>
     </div>
 
   </div><!-- /app-view -->
@@ -2529,7 +2531,7 @@ async function financeDeleteRow(table,id){ if(!currentUser||!supabaseClient) ret
 function financeFmt(n){ const v = Number(n) || 0; return (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}); }
 function financeId(){ return crypto.randomUUID?.() || (Date.now().toString(36) + Math.random().toString(36).slice(2)); }
 function financeShowMsg(id, msg, isError=false){ const el = document.getElementById(id); if(!el) return; el.textContent = msg; el.style.color = isError ? 'var(--danger)' : 'var(--success)'; if(!isError) setTimeout(()=>{ el.textContent=''; }, 3000); }
-function financeDateToday(){ return new Date().toISOString().split('T')[0]; }
+function financeDateToday(){ return toDateKey(new Date()); } // local date — toISOString() is UTC and rolled over to tomorrow in the evening
 function financeYM(date){ const d = new Date(date + 'T12:00:00'); return {y:d.getFullYear(), m:d.getMonth()}; }
 function financeForMonth(arr, y, m){ const d = new Date(y, m, 1); return arr.filter(item => { const x = financeYM(item.date); return x.y === d.getFullYear() && x.m === d.getMonth(); }); }
 function financeExcludedCats(){ return new Set(financeState.settings.excluded_categories || []); }
@@ -3533,6 +3535,8 @@ function financeRenderDashboard(){
   const spent = financeNetSpent(monthTx); const prevSpent = financeNetSpent(prevTx); const income = financeIncomeTotal(monthInc); const saved = income - financeNetSpentFull(monthTx); const delta = spent - prevSpent; const rate = income > 0 ? Math.round((saved/income)*100) : 0;
   const deltaText = filters.hasRange ? `${monthTx.length} filtered transactions` : (delta===0?'No change':(delta>0?'Up ':'Down ') + financeFmt(Math.abs(delta)) + ' vs prev');
   financeRenderHero({ monthTx, monthInc, spent, income, saved, delta, filters });
+  financeRenderWeek(filters);
+  financeRenderRecaps(filters);
   financeRenderBudgetCard(spent, monthTx); financeRenderCategoryBreakdown(monthTx); financeRenderInsights(monthTx, prevTx); financeRenderCharts(); financeRenderCalendar();
 }
 // ── Home hero card: what's left, are you on pace, and the month in three numbers ──
@@ -3598,7 +3602,7 @@ function financeCategoryTotals(txs){ const totals = {}; financeExcludeFromTx(txs
 function financeRenderBudgetCard(spent, txs){ const limit = Number(financeState.settings.monthly_limit || 0); const el = document.getElementById('finance-budget-card'); if(!el) return; if(!limit){ el.innerHTML = '<div class="summary-line">No monthly limit set yet. Open Budgets to set one.</div>'; return; } const fullSpent = txs ? financeNetSpentFull(txs) : spent; const pct = Math.max(0, Math.min(100, fullSpent/limit*100)); const discNote = fullSpent !== spent ? ` <span style="font-size:11px;color:var(--muted)">(discretionary: ${financeFmt(spent)})</span>` : ''; el.innerHTML = `<div class="budget-header"><span>Monthly limit</span><span>${financeFmt(fullSpent)} / ${financeFmt(limit)}${discNote}</span></div><div class="budget-bar-wrap"><div class="budget-bar ${pct>=100?'over':pct>=80?'warn':''}" style="width:${pct}%"></div></div><div class="budget-pct">${pct.toFixed(0)}% used · ${financeFmt(limit-fullSpent)} remaining</div>`; }
 function financeCategoryTotalsRaw(txs){ const totals = {}; txs.forEach(t=>{ const sign = t.is_return ? -1 : 1; (t.splits && t.splits.length ? t.splits : [{cat:'other',amount:t.total}]).forEach(s => totals[s.cat] = (totals[s.cat] || 0) + Number(s.amount || 0) * sign); }); return totals; }
 function financeRenderCategoryBreakdown(txs){ const totals = financeCategoryTotalsRaw(txs); const rows = Object.entries(totals).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]); const max = rows[0]?.[1] || 1; const el = document.getElementById('finance-category-breakdown'); if(!el) return; if(!rows.length){ el.innerHTML = '<div class="empty">No spending this month.</div>'; return; } el.innerHTML = rows.map(([id,amt])=>{ const c=financeCat(id); return `<div class="category-row" onclick="drilldownOpenCategory('${id}')" style="cursor:pointer;" title="Tap to see all ${escapeHtml(c.label)} items"><div class="cat-row-header"><span class="cat-row-label">${c.emoji} ${escapeHtml(c.label)}</span><strong class="cat-row-amt">${financeFmt(amt)}</strong></div><div class="cat-bar-wrap"><div class="cat-bar" style="width:${amt/max*100}%;background:${c.color}"></div></div></div>`; }).join(''); }
-function financeRenderInsights(monthTx, prevTx){ const spent=financeNetSpent(monthTx), prev=financeNetSpent(prevTx); const totals=financeCategoryTotals(monthTx); const top=Object.entries(totals).sort((a,b)=>b[1]-a[1])[0]; const insights=[]; if(prev>0 && Math.abs(spent-prev)>10) insights.push(`Spent ${financeFmt(Math.abs(spent-prev))} ${spent>prev?'more':'less'} than last month.`); if(top) insights.push(`Biggest category: ${financeCat(top[0]).label} at ${financeFmt(top[1])}.`); const limit=Number(financeState.settings.monthly_limit||0); if(limit && spent>limit) insights.push(`You are ${financeFmt(spent-limit)} over budget.`); if(!insights.length) insights.push('Add more transactions to unlock insights.'); document.getElementById('finance-insights').innerHTML = insights.map(x=>`<div class="insight">${escapeHtml(x)}</div>`).join(''); }
+function financeRenderInsights(monthTx, prevTx){ if(!document.getElementById('finance-insights')) return; const spent=financeNetSpent(monthTx), prev=financeNetSpent(prevTx); const totals=financeCategoryTotals(monthTx); const top=Object.entries(totals).sort((a,b)=>b[1]-a[1])[0]; const insights=[]; if(prev>0 && Math.abs(spent-prev)>10) insights.push(`Spent ${financeFmt(Math.abs(spent-prev))} ${spent>prev?'more':'less'} than last month.`); if(top) insights.push(`Biggest category: ${financeCat(top[0]).label} at ${financeFmt(top[1])}.`); const limit=Number(financeState.settings.monthly_limit||0); if(limit && spent>limit) insights.push(`You are ${financeFmt(spent-limit)} over budget.`); if(!insights.length) insights.push('Add more transactions to unlock insights.'); document.getElementById('finance-insights').innerHTML = insights.map(x=>`<div class="insight">${escapeHtml(x)}</div>`).join(''); }
 function financeChartBucket(dateString, view){
   const d = parseLocalDate(dateString);
   if(view === 'week'){
@@ -3729,7 +3733,8 @@ function financeToggleHistoryFilters(){
   const btn=document.getElementById('finance-history-filter-toggle-btn');
   if(!card||!btn) return;
   const collapsed=card.classList.toggle('collapsed');
-  btn.textContent = collapsed ? 'Expand filters' : 'Hide filters';
+  btn.setAttribute('aria-expanded', String(!collapsed));
+  btn.classList.toggle('active', !collapsed);
 }
 function financeHistoryFilterState(){
   const startRaw=document.getElementById('fin-history-date-start')?.value||'';
@@ -3779,7 +3784,32 @@ function financeRenderHistory(){
   const rows=financeHistoryRows();
   const net=financeNetSpent(rows);
   document.getElementById('finance-history-summary').textContent = `${rows.length} transaction${rows.length===1?'':'s'} · ${financeFmt(net)} net`;
-  el.innerHTML = rows.length ? rows.map(t=> t.id===financeEditingTransactionId ? financeEditTransactionCard(t) : financeTransactionCard(t)).join('') : '<div class="empty">No transactions found.</div>';
+  const nFilters = ['fin-history-merchant','fin-history-cat','fin-history-type','fin-history-payment','fin-history-date-start','fin-history-date-end'].filter(id => document.getElementById(id)?.value).length;
+  const badge = document.getElementById('finance-history-filter-count');
+  if (badge) { badge.textContent = nFilters; badge.classList.toggle('hidden', !nFilters); }
+  const card = t => t.id===financeEditingTransactionId ? financeEditTransactionCard(t) : financeTransactionCard(t);
+  if (!rows.length) { el.innerHTML = '<div class="empty">No transactions found.</div>'; return; }
+  // Sorted by date: group under sticky day headers with each day's total
+  if ((document.getElementById('fin-history-sort')?.value || 'date') === 'date') {
+    const groups = [];
+    rows.forEach(t => { const g = groups[groups.length-1]; if (g && g.date === t.date) g.rows.push(t); else groups.push({ date: t.date, rows: [t] }); });
+    el.innerHTML = groups.map(g => `<section class="day-group">
+        <div class="day-head"><span>${financeDayLabel(g.date)}</span><span>${financeFmt(financeNetSpentFull(g.rows))}</span></div>
+        ${g.rows.map(card).join('')}
+      </section>`).join('');
+  } else {
+    el.innerHTML = rows.map(card).join('');
+  }
+}
+function financeDayLabel(key) {
+  const today = toDateKey(new Date());
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const d = new Date(key + 'T12:00:00');
+  if (Number.isNaN(d.getTime())) return escapeHtml(key || '—');
+  const nice = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+  if (key === today) return 'Today · ' + nice;
+  if (key === toDateKey(y)) return 'Yesterday · ' + nice;
+  return nice;
 }
 function financeTransactionCard(t){
   return `<div class="tx-item"><div><div class="tx-title">${escapeHtml(t.store||'—')} ${t.is_return?'<span class="badge">Return</span>':''}${t.source==='gas'?'<span class="badge">Gas import</span>':''}</div><div class="tx-sub">${formatDateShort(t.date)} · ${(t.splits||[]).map(s=>financeCat(s.cat).emoji+' '+financeCat(s.cat).label).join(', ')}${t.notes?' · '+escapeHtml(t.notes):''}</div></div><div class="tx-right"><strong>${t.is_return?'-':''}${financeFmt(t.total)}</strong>${t.source==='gas'?'<span class="metric-sub">Edit in Gas History</span>':`<div class="btn-row compact-actions"><button class="small-btn" type="button" onclick="financeStartEditTransaction('${t.id}')">Edit</button><button class="small-btn danger-btn" type="button" onclick="financeDeleteTransaction('${t.id}')">Delete</button></div>`}</div></div>`;
@@ -5088,7 +5118,7 @@ financeTransactionCard = function(t) {
               ? `<span class="tx-item-amt-pm">${financeFmt(effectiveAmt)}<span class="tx-item-amt-orig">${financeFmt(s.amount)}</span></span>`
               : financeFmt(s.amount);
         const nameStyle = isFullyReturned ? ' style="text-decoration:line-through;opacity:0.5;"' : '';
-        return `<div class="tx-item-row${isFullyReturned?' tx-item-row-returned':''}"><span class="tx-item-name"${nameStyle}>${escapeHtml(s.name)}${lbsLabel}${qtyLabel}${retBadge}${pmBadge}</span><span class="tx-item-cat" style="color:${cat.color}">${cat.emoji}</span><span class="tx-item-amt">${amtDisplay}</span></div>`;
+        return `<div class="tx-item-row${isFullyReturned?' tx-item-row-returned':''}"><span class="tx-item-name"${nameStyle}>${escapeHtml(s.name)}${lbsLabel}${qtyLabel}${retBadge}${pmBadge}</span><span class="tx-item-cat" title="${escapeHtml(cat.label)}"><span class="tx-dot" style="background:${cat.color};width:8px;height:8px;display:inline-block"></span></span><span class="tx-item-amt">${amtDisplay}</span></div>`;
       }).join('')}</div>`
     : '';
 
@@ -5101,19 +5131,32 @@ financeTransactionCard = function(t) {
   // Also fix financeTxNetInfo by passing corrected total
   const displayTotal = hasAdj ? netTotal : trueTotal;
 
-  return `<div class="tx-item" id="tx-card-${t.id}">
-    <div style="min-width:0;flex:1;">
-      <div class="tx-title">${escapeHtml(t.store || '—')} ${titleBadges}</div>
-      <div class="tx-sub">${formatDateShort(t.date)} · ${cats}${itemBadge}${t.notes ? ' · ' + escapeHtml(t.notes) : ''}</div>
-      ${itemList}
+  const primaryCat = Object.entries(catTotals).sort((a,b)=>b[1]-a[1])[0]?.[0] || 'other';
+  const pc = financeCat(primaryCat);
+  const catText = Object.keys(catTotals).length > 1
+    ? `${escapeHtml(pc.label)} +${Object.keys(catTotals).length - 1}`
+    : escapeHtml(pc.label);
+  const amountHtml = hasAdj ? financeFmt(netTotal) : `${t.is_return ? '-' : ''}${financeFmt(displayTotal)}`;
+  const canReturn = !t.is_return && t.source !== 'gas';
+  const payment = { credit: 'Credit card', debit: 'Debit card', cash: 'Cash', other: 'Other', gas: 'Gas' }[t.payment] || '';
+  return `<div class="tx-row-wrap" id="tx-card-${t.id}" data-id="${t.id}" data-can-return="${canReturn}" data-gas="${t.source === 'gas'}">
+    <div class="tx-swipe-bg"><span class="swipe-return">${canReturn ? '↩ Return' : ''}</span><span class="swipe-delete">${t.source === 'gas' ? '' : 'Delete'}</span></div>
+    <div class="tx-item tx-row" role="button" tabindex="0" aria-expanded="false"
+      onclick="financeTxToggle(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();financeTxToggle(this)}">
+      <span class="tx-dot" style="background:${pc.color}" aria-hidden="true"></span>
+      <div class="tx-main">
+        <div class="tx-title">${escapeHtml(t.store || '—')} ${titleBadges}</div>
+        <div class="tx-sub">${catText}${namedItems.length ? ` · ${namedItems.length} item${namedItems.length > 1 ? 's' : ''}` : ''}${returnSummary}${pmSummary}${t.notes ? ' · ' + escapeHtml(t.notes) : ''}</div>
+      </div>
+      <div class="tx-amt ${t.is_return ? 'success-text' : ''}">${amountHtml}</div>
     </div>
-    <div class="tx-right">
-      ${hasAdj
-        ? `<strong>${financeFmt(netTotal)}</strong>`
-        : `<strong>${t.is_return ? '-' : ''}${financeFmt(displayTotal)}</strong>`}
-      ${t.source === 'gas' ? '<span class="metric-sub">Edit in Gas History</span>' :
-        `<div class="btn-row compact-actions">
-          ${!t.is_return ? `<button class="small-btn" type="button" onclick="financeStartReturn('${t.id}')" title="Return or price-match items from this purchase">↩ Return</button>` : ''}
+    <div class="tx-expand hidden">
+      ${cats ? `<div class="tx-cats">${cats}</div>` : ''}
+      ${itemList.replace('tx-item-list hidden', 'tx-item-list')}
+      <div class="tx-meta">${formatDateShort(t.date)}${payment ? ' · ' + payment : ''}${hasAdj ? ' · ' + adjLine : ''}</div>
+      ${t.source === 'gas' ? '<div class="metric-sub">Edit in Gas History</div>' :
+        `<div class="tx-actions">
+          ${canReturn ? `<button class="small-btn" type="button" onclick="financeStartReturn('${t.id}')">↩ Return</button>` : ''}
           <button class="small-btn" type="button" onclick="financeStartEditTransaction('${t.id}')">Edit</button>
           <button class="small-btn danger-btn" type="button" onclick="softDeleteFinanceTx('${t.id}','${escapeHtml(t.store || 'transaction')}')">Delete</button>
         </div>`}
@@ -7116,6 +7159,425 @@ function appConfirm(message, { detail = '', okText = 'OK', cancelText = 'Cancel'
     wrap.querySelector('button[data-v="1"]').focus();
   });
 }
+
+// ── Home: this week + today ───────────────────────────────
+function financeDaySpend(txs, key) {
+  return financeNetSpentFull(txs.filter(t => t.date === key));
+}
+function financeDailyAllowance() {
+  // What you can spend per day for the rest of this month and still land on budget.
+  const limit = Number(financeState.settings.monthly_limit || 0);
+  if (!limit) return 0;
+  const now = new Date();
+  const todayKey = toDateKey(now);
+  const monthTx = financeForMonth(financeAllTransactions(), now.getFullYear(), now.getMonth());
+  const beforeToday = financeNetSpentFull(monthTx.filter(t => t.date < todayKey));
+  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  return Math.max(0, (limit - beforeToday) / daysLeft);
+}
+function financeRenderWeek(filters) {
+  const el = document.getElementById('finance-week');
+  if (!el) return;
+  const now = new Date();
+  const viewingNow = !filters.hasRange && financeMonth.getFullYear() === now.getFullYear() && financeMonth.getMonth() === now.getMonth();
+  if (!viewingNow) { el.innerHTML = ''; return; }
+  const all = financeAllTransactions();
+  const todayKey = toDateKey(now);
+  const limit = Number(financeState.settings.monthly_limit || 0);
+  const evenDay = limit ? limit / new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() : 0;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  let noSpend = 0, weekTotal = 0;
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+    const key = toDateKey(d);
+    const future = key > todayKey;
+    const amt = future ? 0 : financeDaySpend(all, key);
+    if (!future) weekTotal += amt;
+    let cls = 'future', label = '';
+    if (!future) {
+      if (amt <= 0.004) { cls = 'none'; label = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'; if (key < todayKey) noSpend++; }
+      else { cls = evenDay && amt > evenDay ? 'high' : 'some'; label = '$' + (amt >= 100 ? Math.round(amt) : amt >= 10 ? Math.round(amt) : amt.toFixed(0)); }
+    }
+    days.push(`<button type="button" class="wk-day ${cls}${key === todayKey ? ' today' : ''}" ${future ? 'disabled' : `onclick="financeShowDay('${key}')"`}
+      aria-label="${d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}: ${future ? 'upcoming' : amt > 0 ? financeFmt(amt) : 'no spending'}">
+      <span class="wk-name">${d.toLocaleDateString(undefined, { weekday: 'narrow' })}</span><span class="wk-dot">${label}</span></button>`);
+  }
+  const today = financeDaySpend(all, todayKey);
+  const allowance = financeDailyAllowance();
+  const todayPct = allowance ? Math.min(100, today / allowance * 100) : 0;
+  el.innerHTML = `<div class="week-card">
+      <div class="wk-row">${days.join('')}</div>
+      <div class="wk-meta"><span>This week ${financeFmt(weekTotal)}</span>${noSpend ? `<span>${noSpend} no-spend day${noSpend === 1 ? '' : 's'}</span>` : ''}</div>
+      <div class="today-row">
+        <div class="today-text">
+          <div class="today-label">Today</div>
+          <div class="today-amt"><span class="metric-value">${financeFmt(today)}</span>${allowance ? `<span class="today-of"> of ${financeFmt(allowance)}</span>` : ''}</div>
+          ${allowance ? `<div class="today-bar"><div class="today-bar-fill ${today > allowance ? 'over' : ''}" style="width:${todayPct}%"></div></div>` : ''}
+        </div>
+        <button class="today-log" type="button" onclick="navGo('add-expense')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Log</button>
+      </div>
+    </div>`;
+}
+function financeShowDay(key) {
+  // Open the calendar on that day, right here on Home.
+  const cal = document.querySelector('details.dash-section[data-key="calendar"]');
+  financeCalendarMonth = new Date(key + 'T12:00:00');
+  financeSelectedCalendarDate = key;
+  if (cal) cal.open = true;
+  financeRenderCalendar();
+  (cal || document.getElementById('finance-calendar-details'))?.scrollIntoView({ behavior: financeMotionOK() ? 'smooth' : 'auto', block: 'start' });
+}
+
+// ── Home: last-week recap + month report (dismissible, no scores) ─────────
+function financeWeekStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)); }
+function financeTxBetween(txs, startKey, endKey) { return txs.filter(t => t.date >= startKey && t.date <= endKey); }
+function financeRecapDismissed(id) { try { return localStorage.getItem('recap-dismissed') === id; } catch (e) { return false; } }
+function financeDismissRecap(id, btn) {
+  try { localStorage.setItem('recap-dismissed', id); } catch (e) {}
+  const card = btn.closest('.recap-card');
+  if (card && financeMotionOK()) { card.classList.add('leaving'); setTimeout(() => card.remove(), 220); } else card?.remove();
+}
+function financeTopShare(txs) {
+  const by = {};
+  financeExcludeFromTx(txs).filter(t => !t.is_return).forEach(t => { if (t.store) by[t.store] = (by[t.store] || 0) + financeTrueTotal(t); });
+  const total = Object.values(by).reduce((a, b) => a + b, 0);
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
+  return top && total ? { store: top[0], pct: Math.round(top[1] / total * 100) } : null;
+}
+function financeRenderRecaps(filters) {
+  const el = document.getElementById('finance-recaps');
+  if (!el) return;
+  const now = new Date();
+  const viewingNow = !filters.hasRange && financeMonth.getFullYear() === now.getFullYear() && financeMonth.getMonth() === now.getMonth();
+  const all = financeAllTransactions();
+  const cards = [];
+
+  // Month report: first week of a new month, or any time you're looking at a past month.
+  const reportMonth = viewingNow ? (now.getDate() <= 7 ? new Date(now.getFullYear(), now.getMonth() - 1, 1) : null)
+                                 : (!filters.hasRange && financeMonth < new Date(now.getFullYear(), now.getMonth(), 1) ? financeMonth : null);
+  if (reportMonth) {
+    const id = 'month-' + reportMonth.getFullYear() + '-' + reportMonth.getMonth();
+    const tx = financeForMonth(all, reportMonth.getFullYear(), reportMonth.getMonth());
+    if (tx.length && !(viewingNow && financeRecapDismissed(id))) {
+      const spentFull = financeNetSpentFull(tx);
+      const limit = Number(financeState.settings.monthly_limit || 0);
+      const days = new Date(reportMonth.getFullYear(), reportMonth.getMonth() + 1, 0).getDate();
+      const spendDays = new Set(tx.filter(t => !t.is_return).map(t => t.date));
+      const totals = financeCategoryTotals(tx);
+      const top = Object.entries(totals).sort((a, b) => b[1] - a[1])[0];
+      const biggest = [...tx].filter(t => !t.is_return).sort((a, b) => financeTrueTotal(b) - financeTrueTotal(a))[0];
+      const name = reportMonth.toLocaleDateString(undefined, { month: 'long' });
+      const lines = [];
+      if (limit) lines.push(spentFull <= limit
+        ? `Finished <strong>${financeFmt(limit - spentFull)} under</strong> your ${financeFmt(limit)} limit.`
+        : `Finished <strong>${financeFmt(spentFull - limit)} over</strong> your ${financeFmt(limit)} limit.`);
+      else lines.push(`Spent <strong>${financeFmt(spentFull)}</strong>.`);
+      if (top) lines.push(`Most went to ${escapeHtml(financeCat(top[0]).label)} (${financeFmt(top[1])}).`);
+      if (biggest) lines.push(`Biggest purchase: ${escapeHtml(biggest.store || '—')}, ${financeFmt(financeTrueTotal(biggest))}.`);
+      lines.push(`${days - spendDays.size} of ${days} days had no spending.`);
+      cards.push(financeRecapCard(id, `${name} in review`, lines, viewingNow));
+    }
+  }
+
+  // Last week vs the week before (current month view only).
+  if (viewingNow) {
+    const thisMon = financeWeekStart(now);
+    const lastMon = new Date(thisMon.getFullYear(), thisMon.getMonth(), thisMon.getDate() - 7);
+    const prevMon = new Date(thisMon.getFullYear(), thisMon.getMonth(), thisMon.getDate() - 14);
+    const k = d => toDateKey(d);
+    const lastSun = new Date(thisMon.getFullYear(), thisMon.getMonth(), thisMon.getDate() - 1);
+    const prevSun = new Date(lastMon.getFullYear(), lastMon.getMonth(), lastMon.getDate() - 1);
+    const lastTx = financeTxBetween(all, k(lastMon), k(lastSun));
+    const prevTx = financeTxBetween(all, k(prevMon), k(prevSun));
+    const id = 'week-' + k(lastMon);
+    if (lastTx.length && !financeRecapDismissed(id)) {
+      const last = financeNetSpent(lastTx), prev = financeNetSpent(prevTx);
+      const lines = [];
+      lines.push(prev > 0
+        ? `Spent <strong>${financeFmt(last)}</strong>, ${last <= prev ? `${financeFmt(prev - last)} less` : `${financeFmt(last - prev)} more`} than the week before.`
+        : `Spent <strong>${financeFmt(last)}</strong>.`);
+      const a = financeCategoryTotals(lastTx), b = financeCategoryTotals(prevTx);
+      const moves = Object.keys({ ...a, ...b }).map(c => ({ c, d: (a[c] || 0) - (b[c] || 0), base: b[c] || 0 }))
+        .filter(x => x.base >= 15 && Math.abs(x.d) >= 10).sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
+      if (moves[0]) { const m = moves[0]; lines.push(`${escapeHtml(financeCat(m.c).label)} ${m.d < 0 ? 'down' : 'up'} ${Math.round(Math.abs(m.d) / m.base * 100)}%.`); }
+      const share = financeTopShare(lastTx);
+      if (share && share.pct >= 30) lines.push(`${escapeHtml(share.store)} was ${share.pct}% of it.`);
+      cards.push(financeRecapCard(id, 'Last week', lines, true));
+    }
+  }
+  el.innerHTML = cards.join('');
+}
+function financeRecapCard(id, title, lines, dismissible) {
+  return `<div class="recap-card">
+    <div class="recap-head"><span class="recap-title">${title}</span>
+      ${dismissible ? `<button class="recap-x" type="button" aria-label="Dismiss" onclick="financeDismissRecap('${id}', this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}</div>
+    <div class="recap-body">${lines.map(l => `<p>${l}</p>`).join('')}</div>
+  </div>`;
+}
+function financeMotionOK() { return !window.matchMedia || !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+// ── History rows: tap to expand, swipe for Return / Delete ─────────────
+function financeTxToggle(row) {
+  if (row.dataset.swiped === '1') { row.dataset.swiped = ''; return; }
+  const wrap = row.closest('.tx-row-wrap');
+  const exp = wrap?.querySelector('.tx-expand');
+  if (!exp) return;
+  const open = exp.classList.toggle('hidden') === false;
+  row.setAttribute('aria-expanded', String(open));
+  wrap.classList.toggle('open', open);
+}
+(function financeSwipe() {
+  let st = null;
+  const TH = 88;
+  document.addEventListener('touchstart', e => {
+    const row = e.target.closest?.('.tx-row-wrap .tx-row');
+    if (!row || e.touches.length !== 1) return;
+    st = { row, wrap: row.closest('.tx-row-wrap'), x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, lock: null };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!st) return;
+    const dx = e.touches[0].clientX - st.x, dy = e.touches[0].clientY - st.y;
+    if (st.lock === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) st.lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (st.lock !== 'x') return;
+    const canReturn = st.wrap.dataset.canReturn === 'true', isGas = st.wrap.dataset.gas === 'true';
+    let d = dx;
+    if (d > 0 && !canReturn) d = Math.min(d, 24) ;
+    if (d < 0 && isGas) d = Math.max(d, -24);
+    st.dx = d;
+    st.row.style.transition = 'none';
+    st.row.style.transform = `translateX(${d}px)`;
+    st.wrap.classList.toggle('swipe-left', d < 0);
+    st.wrap.classList.toggle('swipe-right', d > 0);
+    st.wrap.classList.toggle('swipe-armed', Math.abs(d) >= TH);
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (!st) return;
+    const { row, wrap, dx, lock } = st; st = null;
+    if (lock !== 'x') return;
+    row.dataset.swiped = '1';
+    setTimeout(() => { row.dataset.swiped = ''; }, 350);
+    row.style.transition = '';
+    const id = wrap.dataset.id;
+    if (dx <= -TH && wrap.dataset.gas !== 'true') {
+      if (navigator.vibrate) navigator.vibrate(12);
+      row.style.transform = 'translateX(-100%)';
+      const t = financeState.transactions.find(x => String(x.id) === String(id));
+      setTimeout(() => softDeleteFinanceTx(id, t?.store || 'transaction'), 180);
+    } else if (dx >= TH && wrap.dataset.canReturn === 'true') {
+      if (navigator.vibrate) navigator.vibrate(12);
+      row.style.transform = '';
+      financeStartReturn(id);
+    } else {
+      row.style.transform = '';
+    }
+    wrap.classList.remove('swipe-left', 'swipe-right', 'swipe-armed');
+  });
+})();
+
+// ── Where it went: one stacked bar + top 3, rest behind "Show all" ─────
+financeRenderCategoryBreakdown = function (txs) {
+  const el = document.getElementById('finance-category-breakdown');
+  if (!el) return;
+  const totals = financeCategoryTotalsRaw(txs);
+  const rows = Object.entries(totals).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  if (!rows.length) { el.innerHTML = '<div class="empty">No spending this month.</div>'; return; }
+  const sum = rows.reduce((a, [, v]) => a + v, 0);
+  const expanded = el.dataset.expanded === '1';
+  const shown = expanded ? rows : rows.slice(0, 3);
+  const bar = rows.map(([id, amt]) => {
+    const c = financeCat(id);
+    return `<span class="stack-seg" style="flex:${amt} 1 0;background:${c.color}" title="${escapeHtml(c.label)} ${financeFmt(amt)}"></span>`;
+  }).join('');
+  el.innerHTML = `<div class="stack-bar" role="img" aria-label="${rows.map(([id, a]) => financeCat(id).label + ' ' + Math.round(a / sum * 100) + '%').join(', ')}">${bar}</div>
+    <div class="cat-rows">${shown.map(([id, amt]) => { const c = financeCat(id); return `
+      <button type="button" class="cat-line" onclick="drilldownOpenCategory('${id}')">
+        <span class="tx-dot" style="background:${c.color}"></span>
+        <span class="cat-line-label">${escapeHtml(c.label)}</span>
+        <span class="cat-line-pct">${Math.round(amt / sum * 100)}%</span>
+        <span class="cat-line-amt">${financeFmt(amt)}</span>
+      </button>`; }).join('')}</div>
+    ${rows.length > 3 ? `<button type="button" class="link-btn show-all" onclick="const e=document.getElementById('finance-category-breakdown'); e.dataset.expanded = e.dataset.expanded==='1' ? '' : '1'; financeRenderCategoryBreakdown(financeDashboardTransactions())">${expanded ? 'Show less' : `Show all ${rows.length}`}</button>` : ''}`;
+};
+
+// ── Budgets: progress rings for categories that have a budget ─────────
+(function () {
+  const _inputs = financeRenderCategoryBudgetInputs;
+  financeRenderCategoryBudgetInputs = function () {
+    _inputs.apply(this, arguments);
+    const wrap = document.getElementById('finance-category-rings');
+    if (!wrap) return;
+    const now = new Date();
+    const totals = financeCategoryTotals(financeForMonth(financeAllTransactions(), now.getFullYear(), now.getMonth()));
+    const budgets = financeState.settings.category_budgets || {};
+    const ids = Object.keys(budgets).filter(id => Number(budgets[id]) > 0)
+      .sort((a, b) => (Math.max(0, totals[b] || 0) / budgets[b]) - (Math.max(0, totals[a] || 0) / budgets[a]));
+    const edit = document.getElementById('finance-category-budget-edit');
+    // Open the editor automatically only when there's nothing to show yet,
+    // and never override what you last tapped.
+    if (edit && !edit.dataset.touched) edit.open = !ids.length;
+    if (!ids.length) {
+      wrap.innerHTML = '<div class="summary-line">No category budgets yet. Add one below to see a ring for it here.</div>';
+      return;
+    }
+    const R = 26, C = 2 * Math.PI * R;
+    wrap.innerHTML = ids.map(id => {
+      const c = financeCat(id), limit = Number(budgets[id]), spent = Math.max(0, totals[id] || 0);
+      const pct = Math.min(1, spent / limit), over = spent > limit;
+      const left = limit - spent;
+      return `<div class="ring-item">
+        <svg class="ring" viewBox="0 0 64 64" role="img" aria-label="${escapeHtml(c.label)}: ${financeFmt(spent)} of ${financeFmt(limit)}">
+          <circle cx="32" cy="32" r="${R}" class="ring-track"/>
+          <circle cx="32" cy="32" r="${R}" class="ring-fill" style="stroke:${over ? 'var(--danger)' : c.color};--ring-c:${C};stroke-dasharray:${C};stroke-dashoffset:${C * (1 - pct)}" transform="rotate(-90 32 32)"/>
+          <text x="32" y="36" text-anchor="middle" class="ring-pct">${Math.round(spent / limit * 100)}%</text>
+        </svg>
+        <div class="ring-label">${escapeHtml(c.label)}</div>
+        <div class="ring-sub ${over ? 'danger-text' : ''}">${over ? financeFmt(-left) + ' over' : financeFmt(left) + ' left'}</div>
+      </div>`;
+    }).join('');
+  };
+})();
+
+// ── Motion ─────────────────────────────────────────────────
+// Every animation checks financeMotionOK(), so "Reduce Motion" on the phone turns them off.
+// The old count-up (MutationObserver) dropped the cents mid-animation — replaced below.
+try { _metricsObserver.disconnect(); } catch (e) {}
+const financeAnimPrev = {};
+function financeCountUp(el, key) {
+  if (!el) return;
+  const target = el.textContent.trim();
+  const m = target.match(/^(-?)\$([\d,]+\.\d{2})$/);
+  if (!m) return;
+  const to = parseFloat(m[2].replace(/,/g, '')) * (m[1] ? -1 : 1);
+  if (el.offsetParent === null) return; // hidden screen: animate when you come back to it
+  const from = financeAnimPrev[key] ?? 0;
+  financeAnimPrev[key] = to;
+  if (!financeMotionOK() || from === to) return;
+  const dur = 650, t0 = performance.now();
+  const step = now => {
+    const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = financeFmt(from + (to - from) * e);
+    if (p < 1) requestAnimationFrame(step); else el.textContent = target;
+  };
+  el.textContent = financeFmt(from);
+  requestAnimationFrame(step);
+}
+// Bars/rings animate from where they were last time (not from zero on every re-render).
+function financeAnimateBars(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-anim-key]').forEach(el => {
+    const key = el.dataset.animKey;
+    if (el.closest('.finance-panel:not(.active), .top-panel:not(.active)')) return;
+    if (el.classList.contains('ring-fill')) {
+      const to = parseFloat(el.style.strokeDashoffset), C = parseFloat(el.style.strokeDasharray);
+      const from = financeAnimPrev[key] ?? C;
+      financeAnimPrev[key] = to;
+      if (!financeMotionOK() || from === to) return;
+      el.style.transition = 'none'; el.style.strokeDashoffset = from;
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = ''; el.style.strokeDashoffset = to; }));
+    } else {
+      const to = el.style.width;
+      const from = financeAnimPrev[key] ?? '0%';
+      financeAnimPrev[key] = to;
+      if (!financeMotionOK() || from === to) return;
+      el.style.transition = 'none'; el.style.width = from;
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = ''; el.style.width = to; }));
+    }
+  });
+}
+(function () {
+  const _hero = financeRenderHero;
+  financeRenderHero = function () {
+    _hero.apply(this, arguments);
+    const el = document.getElementById('finance-metrics');
+    el?.querySelector('.hero-bar-fill')?.setAttribute('data-anim-key', 'hero-bar');
+    financeCountUp(el?.querySelector('.hero-amount'), 'hero');
+    financeAnimateBars(el);
+  };
+  const _week = financeRenderWeek;
+  financeRenderWeek = function () {
+    _week.apply(this, arguments);
+    const el = document.getElementById('finance-week');
+    el?.querySelector('.today-bar-fill')?.setAttribute('data-anim-key', 'today-bar');
+    financeCountUp(el?.querySelector('.today-amt .metric-value'), 'today');
+    financeAnimateBars(el);
+  };
+  const _rings = financeRenderCategoryBudgetInputs;
+  financeRenderCategoryBudgetInputs = function () {
+    _rings.apply(this, arguments);
+    const wrap = document.getElementById('finance-category-rings');
+    wrap?.querySelectorAll('.ring-fill').forEach((r, i) => r.setAttribute('data-anim-key', 'ring-' + (r.closest('.ring')?.getAttribute('aria-label')?.split(':')[0] || i)));
+    financeAnimateBars(wrap);
+  };
+})();
+
+// Screens fade/slide in when you switch tabs
+function financePanelEnter() {
+  if (!financeMotionOK()) return;
+  const top = document.querySelector('.top-panel.active');
+  const sub = top?.id === 'tab-finance' ? top.querySelector('.finance-panel.active') : top;
+  if (!sub) return;
+  sub.classList.remove('panel-enter'); void sub.offsetWidth; sub.classList.add('panel-enter');
+}
+(function () {
+  const _fs = financeSwitch, _st = switchTab;
+  financeSwitch = function () { const prev = financeCurrentTab; const r = _fs.apply(this, arguments); if (arguments[0] !== prev) financePanelEnter(); return r; };
+  switchTab = function () { const r = _st.apply(this, arguments); financePanelEnter(); return r; };
+  const _show = navShowTopPanel;
+  navShowTopPanel = function (name) { const was = document.querySelector('.top-panel.active')?.id; _show.apply(this, arguments); if (was !== 'tab-' + name) financePanelEnter(); };
+})();
+
+// Save feedback: button turns into a check, a light tap on phones that support it,
+// and the new transaction slides into History / Recently added.
+let financeFreshId = null;
+(function () {
+  const _save = financeSaveTransaction;
+  financeSaveTransaction = async function () {
+    const before = new Set(financeState.transactions.map(t => t.id));
+    const isReturn = financeTxType === 'return';
+    const btn = document.getElementById(isReturn ? 'fin-return-save-btn' : 'fin-save-btn');
+    const r = await _save.apply(this, arguments);
+    const added = financeState.transactions.find(t => !before.has(t.id));
+    if (added) {
+      financeFreshId = added.id;
+      if (navigator.vibrate) navigator.vibrate(10);
+      if (btn) {
+        const label = btn.textContent;
+        btn.classList.add('saved-check'); btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> Saved';
+        setTimeout(() => { btn.classList.remove('saved-check'); btn.textContent = label; }, 1300);
+      }
+      appToast(`${isReturn ? 'Logged' : 'Saved'} ${financeFmt(financeTrueTotal(added))}${added.store ? ' at ' + added.store : ''}`);
+      financeMarkFresh();
+      setTimeout(() => { financeFreshId = null; }, 4000);
+    }
+    return r;
+  };
+  const _recent = financeRenderRecent;
+  financeRenderRecent = function () { _recent.apply(this, arguments); financeMarkFresh(); };
+  const _hist = financeRenderHistory;
+  financeRenderHistory = function () { _hist.apply(this, arguments); financeMarkFresh(); };
+})();
+function financeMarkFresh() {
+  if (!financeFreshId || !financeMotionOK()) return;
+  document.querySelectorAll(`#tx-card-${CSS.escape(String(financeFreshId))}`).forEach(el => el.classList.add('fresh'));
+  const first = document.querySelector('#finance-recent-list .simple-row');
+  if (first && financeState.transactions[0]?.id === financeFreshId) first.classList.add('fresh');
+}
+
+// Loading placeholders on a fresh device (nothing cached yet)
+(function () {
+  const _load = loadFinanceFromCloud;
+  loadFinanceFromCloud = async function () {
+    const empty = !financeState.transactions?.length;
+    if (empty && currentUser) {
+      const sk = '<div class="skeleton sk-line" style="width:40%"></div><div class="skeleton sk-big"></div><div class="skeleton sk-line"></div><div class="skeleton sk-line" style="width:70%"></div>';
+      const hero = document.getElementById('finance-metrics'); if (hero) hero.innerHTML = sk;
+      const wk = document.getElementById('finance-week'); if (wk) wk.innerHTML = '<div class="week-card"><div class="skeleton sk-line"></div><div class="skeleton sk-line" style="width:60%"></div></div>';
+      const hl = document.getElementById('finance-history-list'); if (hl) hl.innerHTML = '<div class="day-group">' + Array.from({ length: 5 }, () => '<div class="sk-row"><span class="skeleton sk-dot"></span><span class="skeleton sk-line"></span></div>').join('') + '</div>';
+    }
+    return _load.apply(this, arguments);
+  };
+})();
 
 </script>
 <!-- ── Drill-down modal (category or merchant) ── -->
