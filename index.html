@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.3" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.4" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -3595,15 +3595,10 @@ function financeRenderHero({ monthTx, monthInc, spent, income, saved, delta, fil
   el.innerHTML = `
     <div class="hero-label">${headline}</div>
     <div class="hero-amount metric-value ${amountClass}">${amount}</div>
-    ${noLimit ? `<div class="hero-sub"><span class="${delta > 0 ? 'pace-bad' : 'pace-good'}">${deltaText}</span>${!filters.hasRange ? `<button class="chip hero-limit-chip" type="button" onclick="navGo('budgets')">Set a limit</button>` : ''}</div>` : ''}
+    ${noLimit ? `<div class="hero-sub"><span class="${delta > 0 ? 'pace-bad' : 'pace-good'}">${deltaText}</span></div>` : ''}
     ${bar}
     ${pace ? `<div class="hero-pace">${pace}</div>` : ''}
-    ${activeFilters ? `<div class="hero-filtered">Filtered view · <button class="link-btn" type="button" onclick="financeClearDashboardFilters()">Clear filters</button></div>` : ''}
-    <div class="hero-stats${noLimit ? ' two' : ''}">
-      ${noLimit ? '' : `<div><div class="hero-stat-label">Spent${financeDiscretionaryMode ? ' <span class="hero-stat-tag">disc.</span>' : ''}</div><div class="hero-stat-value">${financeFmt(spent)}</div><div class="hero-stat-sub">${deltaText}</div></div>`}
-      <div><div class="hero-stat-label">Income</div><div class="hero-stat-value success-text">${financeFmt(income)}</div><div class="hero-stat-sub">${monthInc.length} source${monthInc.length === 1 ? '' : 's'}</div></div>
-      <div><div class="hero-stat-label">Saved</div><div class="hero-stat-value ${saved >= 0 ? 'success-text' : 'danger-text'}">${financeFmt(saved)}</div><div class="hero-stat-sub">${income > 0 ? Math.round(saved / income * 100) + '% of income' : '—'}</div></div>
-    </div>`;
+    ${activeFilters ? `<div class="hero-filtered">Filtered view · <button class="link-btn" type="button" onclick="financeClearDashboardFilters()">Clear filters</button></div>` : ''}`;
 }
 function financeCategoryTotals(txs){ const totals = {}; financeExcludeFromTx(txs).forEach(t=>{ const sign = t.is_return ? -1 : 1; (t.splits && t.splits.length ? t.splits : [{cat:'other',amount:t.total}]).forEach(s => totals[s.cat] = (totals[s.cat] || 0) + Number(s.amount || 0) * sign); }); return totals; }
 function financeRenderBudgetCard(spent, txs){ const limit = Number(financeState.settings.monthly_limit || 0); const el = document.getElementById('finance-budget-card'); if(!el) return; if(!limit){ el.innerHTML = '<div class="summary-line">No monthly limit set yet. Open Budgets to set one.</div>'; return; } const fullSpent = txs ? financeNetSpentFull(txs) : spent; const pct = Math.max(0, Math.min(100, fullSpent/limit*100)); const discNote = fullSpent !== spent ? ` <span style="font-size:11px;color:var(--muted)">(discretionary: ${financeFmt(spent)})</span>` : ''; el.innerHTML = `<div class="budget-header"><span>Monthly limit</span><span>${financeFmt(fullSpent)} / ${financeFmt(limit)}${discNote}</span></div><div class="budget-bar-wrap"><div class="budget-bar ${pct>=100?'over':pct>=80?'warn':''}" style="width:${pct}%"></div></div><div class="budget-pct">${pct.toFixed(0)}% used · ${financeFmt(limit-fullSpent)} remaining</div>`; }
