@@ -3234,3 +3234,17 @@ input[type="date"] {
 .sheet-tile .ico { width: 24px; height: 24px; }
 .sheet-row .sheet-ico { display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .sheet-row.active .sheet-ico { color: var(--text); }
+
+/* ── Compact top (logged in) ── */
+body.logged-in .header { display: none; }
+body.logged-in .app { padding-top: var(--sp-2); }
+body.logged-in .sticky-bar { margin-top: calc(-1 * var(--sp-2)); }
+.sheet-foot { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) 12px var(--sp-1); margin-top: var(--sp-1); border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--muted); }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+
+/* ── Hero without a monthly limit ── */
+.hero-amount { margin-bottom: var(--sp-2); }
+.hero-sub { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sm); }
+.hero-limit-chip { font-size: var(--fs-xs); padding: 5px 12px; min-height: 30px; }
+.hero-stats.two { grid-template-columns: repeat(2, 1fr); }
+.hero-bar { margin-top: var(--sp-3); }
