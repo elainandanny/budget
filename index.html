@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.11" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.12" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -661,20 +661,10 @@
 
 <div id="tab-chat" class="panel top-panel">
       <div class="chart-card chat-card">
-        <div class="section-title">AI assistant</div>
-        <div class="banner info-banner" style="margin:10px 0 12px;">Ask questions about your gas fill-ups, spending, budgets, subscriptions, goals, stations, price trends, MPG, or calendar history. The chat uses your loaded gas and finance data.</div>
-        <div class="chat-window" id="chat-window">
-          <div class="chat-message system">Try: “Which station is cheapest?” or “Where am I overspending?”</div>
-        </div>
-        <div class="chat-hints">
-          <button class="chat-hint" type="button" onclick="useAndSendChatHint('Which brand has my lowest average price per gallon?')">Cheapest gas brand</button>
-          <button class="chat-hint" type="button" onclick="useAndSendChatHint('How much did I spend on gas each month?')">Gas monthly spend</button>
-          <button class="chat-hint" type="button" onclick="useAndSendChatHint('Where am I overspending?')">Finance overspending</button>
-          <button class="chat-hint" type="button" onclick="useAndSendChatHint('What is my biggest spending category this month?')">Top finance category</button>
-          <button class="chat-hint" type="button" onclick="useAndSendChatHint('Compare this month vs last month across finance and gas.')">Compare months</button>
-        </div>
+        <div class="chat-window" id="chat-window"></div>
+        <div class="chat-hints" id="chat-hints"></div>
         <div class="chat-input-row">
-          <textarea class="form-input" id="chat-question" placeholder="Ask about gas, spending, budgets, subscriptions, goals..." onkeydown="handleChatKey(event)"></textarea>
+          <textarea class="form-input" id="chat-question" rows="1" placeholder="Ask about your spending, prices, gas…" onkeydown="handleChatKey(event)"></textarea>
           <button class="save-btn" id="chat-send-btn" type="button" onclick="askGasAgent()">Send</button>
         </div>
         <div class="save-msg" id="chat-msg" style="margin-top:8px;"></div>
@@ -8876,6 +8866,386 @@ document.addEventListener('keydown', e => {
     return _go.apply(this, arguments);
   };
 })();
+
+// ══════════════════════════════════════════════════════════
+// AI chat — compact, pre-computed context
+// The app does the math (same functions as Home) and sends summaries plus only the
+// transactions the question is about, instead of every raw row. Returns are negative,
+// totals are the app's own (items + tax), and gas is counted once.
+// ══════════════════════════════════════════════════════════
+const r2 = n => Math.round(Number(n || 0) * 100) / 100;
+function chatYM(d) { return String(d || '').slice(0, 7); }
+function chatSigned(t) { return r2(financeTrueTotal(t) * (t.is_return ? -1 : 1)); }
+function chatCatTotals(txs, onlyDiscretionary) {
+  const exc = financeExcludedCats(), out = {};
+  txs.forEach(t => {
+    const sign = t.is_return ? -1 : 1;
+    (t.splits && t.splits.length ? t.splits : [{ cat: 'other', amount: t.total }]).forEach(s => {
+      if (onlyDiscretionary && exc.has(s.cat)) return;
+      const k = financeCat(s.cat).label; out[k] = r2((out[k] || 0) + Number(s.amount || 0) * sign);
+    });
+  });
+  Object.keys(out).forEach(k => { if (!out[k]) delete out[k]; });
+  return Object.fromEntries(Object.entries(out).sort((a, b) => b[1] - a[1]));
+}
+function chatSum(txs, onlyDiscretionary) { return r2(Object.values(chatCatTotals(txs, onlyDiscretionary)).reduce((a, b) => a + b, 0)); }
+function chatTopStores(txs, n = 6) {
+  const by = {};
+  txs.forEach(t => { if (t.store) by[t.store] = r2((by[t.store] || 0) + chatSigned(t)); });
+  return Object.fromEntries(Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, n));
+}
+
+// Which dates does the question talk about? (falls back to the last ~45 days)
+function chatWindow(question) {
+  const q = ' ' + String(question || '').toLowerCase() + ' ';
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const k = d => toDateKey(d);
+  const monthRange = (yy, mm) => [k(new Date(yy, mm, 1)), k(new Date(yy, mm + 1, 0))];
+  const weekStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  let r = null;
+  const num = q.match(/\b(?:last|past)\s+(\d{1,3})\s+(day|week|month)s?\b/);
+  if (num) { const n = +num[1], d = new Date(now); if (num[2] === 'day') d.setDate(d.getDate() - n); else if (num[2] === 'week') d.setDate(d.getDate() - 7 * n); else d.setMonth(d.getMonth() - n); r = [k(d), k(now)]; }
+  else if (/\btoday\b/.test(q)) r = [k(now), k(now)];
+  else if (/\byesterday\b/.test(q)) { const d = new Date(now); d.setDate(d.getDate() - 1); r = [k(d), k(d)]; }
+  else if (/\bthis week\b/.test(q)) r = [k(weekStart(now)), k(now)];
+  else if (/\blast week\b/.test(q)) { const s = weekStart(now); s.setDate(s.getDate() - 7); const e = new Date(s); e.setDate(e.getDate() + 6); r = [k(s), k(e)]; }
+  else if (/\blast month\b/.test(q)) r = monthRange(y, m - 1);
+  else if (/\bthis month\b/.test(q)) r = [k(new Date(y, m, 1)), k(now)];
+  else if (/\blast year\b/.test(q)) r = [`${y - 1}-01-01`, `${y - 1}-12-31`];
+  else if (/\b(this year|ytd|year to date)\b/.test(q)) r = [`${y}-01-01`, k(now)];
+  else {
+    const names = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    const hits = [];
+    names.forEach((nm, i) => { const re = new RegExp(`\\b${nm}[a-z]*\\.?(?:\\s+(\\d{4}))?\\b`); const mm = q.match(re); if (mm && !(nm === 'may' && /\bmay (i|we|you)\b/.test(q))) hits.push({ i, yr: mm[1] ? +mm[1] : (i > m ? y - 1 : y) }); });
+    const yr = q.match(/\b(20\d\d)\b/);
+    if (hits.length) {
+      const rs = hits.map(h => monthRange(h.yr, h.i)).sort((a, b) => a[0].localeCompare(b[0]));
+      r = [rs[0][0], rs[rs.length - 1][1]];
+    } else if (yr) r = [`${yr[1]}-01-01`, `${yr[1]}-12-31`];
+  }
+  if (!r) { const d = new Date(now); d.setDate(d.getDate() - 45); r = [k(d), k(now)]; return { start: r[0], end: r[1], from_question: false }; }
+  return { start: r[0], end: r[1], from_question: true };
+}
+
+function buildChatContext(question) {
+  const now = new Date();
+  const todayKey = toDateKey(now);
+  const all = financeAllTransactions();                       // includes gas fill-ups as category "Gas" (like Home)
+  const own = financeState.transactions;                      // finance only (no gas imports)
+  const exc = financeExcludedCats();
+  const q = String(question || '').toLowerCase();
+
+  // Monthly summaries (13 months)
+  const months = [];
+  for (let i = 0; i < 13; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const ym = toDateKey(d).slice(0, 7);
+    const tx = all.filter(t => chatYM(t.date) === ym);
+    const inc = financeState.income.filter(x => chatYM(x.date) === ym);
+    if (!tx.length && !inc.length) continue;
+    const days = new Set(tx.filter(t => !t.is_return).map(t => t.date));
+    const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const daysSoFar = i === 0 ? now.getDate() : dim;
+    months.push({
+      month: ym, partial: i === 0 ? `through ${todayKey}` : undefined,
+      spent_all: chatSum(tx, false), spent_discretionary: chatSum(tx, true),
+      income: r2(inc.reduce((a, x) => a + Number(x.amount || 0), 0)),
+      transactions: tx.length, returns: tx.filter(t => t.is_return).length,
+      days_with_spending: days.size, days_no_spending: daysSoFar - days.size,
+      by_category: chatCatTotals(tx, false), top_stores: chatTopStores(tx),
+    });
+  }
+  // Same point last month (for fair "so far" comparisons)
+  const prevSamePoint = (() => {
+    const s = toDateKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    const e = toDateKey(new Date(now.getFullYear(), now.getMonth() - 1, Math.min(now.getDate(), new Date(now.getFullYear(), now.getMonth(), 0).getDate())));
+    const tx = all.filter(t => t.date >= s && t.date <= e);
+    return { range: `${s}..${e}`, spent_all: chatSum(tx, false), spent_discretionary: chatSum(tx, true), by_category: chatCatTotals(tx, false) };
+  })();
+  // Weekly (last 8, Monday start)
+  const weeks = [];
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  for (let i = 0; i < 8; i++) {
+    const s = new Date(mon); s.setDate(s.getDate() - 7 * i); const e = new Date(s); e.setDate(e.getDate() + 6);
+    const tx = all.filter(t => t.date >= toDateKey(s) && t.date <= toDateKey(e));
+    weeks.push({ week_of: toDateKey(s), spent_all: chatSum(tx, false), spent_discretionary: chatSum(tx, true) });
+  }
+  // Stores (all time)
+  const storeMap = {};
+  own.forEach(t => {
+    if (!t.store) return;
+    const s = storeMap[t.store] || (storeMap[t.store] = { visits: 0, total: 0, last: '', cats: {} });
+    s.visits++; s.total = r2(s.total + chatSigned(t)); if (t.date > s.last) s.last = t.date;
+    (t.splits || []).forEach(x => { const l = financeCat(x.cat).label; s.cats[l] = (s.cats[l] || 0) + Number(x.amount || 0); });
+  });
+  const stores = Object.entries(storeMap).sort((a, b) => b[1].total - a[1].total).slice(0, 60)
+    .map(([name, s]) => ({ store: name, visits: s.visits, total: s.total, avg: r2(s.total / s.visits), last: s.last, main_category: Object.entries(s.cats).sort((a, b) => b[1] - a[1])[0]?.[0] }));
+  // Items: purchase history with store + pre-tax unit price (or $/lb, $/oz)
+  const itemMap = new Map();
+  [...own].filter(t => !t.is_return).sort((a, b) => String(b.date).localeCompare(String(a.date))).forEach(t => (t.splits || []).forEach(sp => {
+    if (!sp.name) return;
+    const key = sp.name.trim().toLowerCase();
+    const it = itemMap.get(key) || (itemMap.set(key, { item: sp.name.trim(), category: financeCat(sp.cat).label, times: 0, spent: 0, buys: [] }), itemMap.get(key));
+    it.times++; it.spent = r2(it.spent + Number(sp.amount || 0));
+    if (it.buys.length < 6) {
+      const w = Number(sp.lbs) > 0 ? ['lb', +sp.lbs] : Number(sp.oz) > 0 ? ['oz', +sp.oz] : null;
+      it.buys.push(w
+        ? { date: t.date, store: t.store, weight: `${w[1]} ${w[0]}`, per_unit: `${financeFmt(Number(sp.amount) / w[1])}/${w[0]}`, paid: r2(sp.amount) }
+        : { date: t.date, store: t.store, qty: Number(sp.qty) || 1, unit_price: r2(Number(sp.unit_price) > 0 ? sp.unit_price : Number(sp.amount) / (Number(sp.qty) || 1)), paid: r2(sp.amount) });
+    }
+  }));
+  // Items the question mentions go first; then the most bought
+  const itemsAll = [...itemMap.values()];
+  const mentioned = itemsAll.filter(it => it.item.length > 2 && q.includes(it.item.toLowerCase()));
+  const items = [...mentioned, ...itemsAll.filter(it => !mentioned.includes(it)).sort((a, b) => b.times - a.times)].slice(0, 120);
+  // Gas
+  const mpgSeries = calculateMpgSeries(entries);
+  const mpgById = new Map(mpgSeries.map(x => [String(x.id), x.mpg]));
+  const stationMap = {};
+  entries.forEach(e => {
+    const s = stationMap[e.station] || (stationMap[e.station] = { brand: e.brand, visits: 0, ppg_sum: 0, last_ppg: 0, last: '' });
+    s.visits++; s.ppg_sum += Number(e.ppg || 0); if (e.date >= s.last) { s.last = e.date; s.last_ppg = Number(e.ppg); }
+  });
+  const gas = {
+    note: 'Gas fill-ups are already counted in monthly totals as category "Gas". Do not add them again.',
+    stations: Object.entries(stationMap).map(([station, s]) => ({ station, brand: s.brand, visits: s.visits, avg_ppg: +(s.ppg_sum / s.visits).toFixed(3), last_ppg: s.last_ppg, last: s.last })),
+    recent_fillups: [...entries].sort(sortNewest).slice(0, 20).map(e => ({ date: e.date, station: e.station, brand: e.brand, ppg: e.ppg, gallons: e.gallons, total: e.total, odometer: e.odometer || undefined, full_tank: e.full_tank, mpg: mpgById.get(String(e.id)) ? +mpgById.get(String(e.id)).toFixed(1) : undefined })),
+  };
+  // Transactions for the question's dates (+ anything at a store / with an item it names)
+  const win = chatWindow(question);
+  const storeHits = Object.keys(storeMap).filter(s => s.length > 2 && q.includes(s.toLowerCase()));
+  const itemHits = mentioned.map(it => it.item.toLowerCase());
+  const pick = own.filter(t => (t.date >= win.start && t.date <= win.end)
+    || storeHits.includes(t.store)
+    || (t.splits || []).some(sp => sp.name && itemHits.includes(sp.name.trim().toLowerCase())));
+  const rows = pick.sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 220).map(t => {
+    const row = { date: t.date, store: t.store || '', total: chatSigned(t), categories: chatCatTotals([{ ...t, is_return: false }], false) };
+    if (t.is_return) { row.return = t.return_type === 'price_match' ? 'price match' : 'return'; row.categories = chatCatTotals([t], false); }
+    if (t.payment) row.payment = t.payment;
+    if (t.notes) row.note = t.notes;
+    const named = (t.splits || []).filter(s => s.name);
+    if (named.length) row.items = named.map(s => [s.name, Number(s.qty) || 1, r2(s.amount)]);
+    return row;
+  });
+  const limit = Number(financeState.settings.monthly_limit || 0);
+  const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const catBudgets = Object.fromEntries(Object.entries(financeState.settings.category_budgets || {}).filter(([, v]) => Number(v) > 0).map(([id, v]) => [financeCat(id).label, Number(v)]));
+  return {
+    meta: {
+      today: todayKey, weekday: now.toLocaleDateString('en-US', { weekday: 'long' }),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency: 'USD',
+      day_of_month: now.getDate(), days_in_month: dim,
+      showing: financeDiscretionaryMode ? 'discretionary' : 'all spending',
+      excluded_from_discretionary: [...exc].map(id => financeCat(id).label),
+      monthly_limit: limit || null,
+      this_month_on_pace_spend: limit ? r2(limit * now.getDate() / dim) : null,
+      category_budgets: catBudgets,
+      category_ids: Object.fromEntries(FINANCE_CATS.map(c => [c.id, c.label])),
+      conventions: 'USD. Negative totals are returns/price matches and reduce spending. Totals include tax. unit_price is before tax.',
+    },
+    summaries: { months, this_month_vs_same_point_last_month: prevSamePoint, weeks },
+    stores, items, gas,
+    transactions: {
+      window: `${win.start}..${win.end}`, window_from_question: win.from_question,
+      also_included: [...storeHits.map(s => 'store: ' + s), ...mentioned.map(it => 'item: ' + it.item)],
+      count: rows.length, truncated: pick.length > rows.length || undefined, rows,
+    },
+    income: financeState.income.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 12).map(i => ({ date: i.date, source: i.source, amount: r2(i.amount), type: i.type || undefined })),
+    subscriptions: financeState.subscriptions.map(s => ({ name: s.name, amount: r2(s.amount), cycle: s.cycle || s.frequency || 'monthly', category: financeCat(s.cat).label, next: s.next_date || undefined })),
+    goals: financeState.goals.map(g => ({ name: g.name, target: r2(g.target), saved: r2(g.current), by: g.target_date || undefined })),
+  };
+}
+
+// ── Chat: conversation memory, better context, checkable answers ──────
+function chatHistoryForAI() {
+  // Last few turns so follow-ups ("and last month?") have context
+  return chatMessages
+    .filter(m => (m.role === 'user' || m.role === 'assistant') && m.content && m.content !== '...' && !m.error)
+    .slice(-8)
+    .map(m => ({ role: m.role, content: String(m.content).slice(0, 1500) }));
+}
+function chatParseScope(text) {
+  const m = String(text || '').match(/\n?SCOPE:\s*(.+)$/im);
+  if (!m) return { clean: text, scope: null };
+  const scope = {};
+  m[1].split(';').forEach(part => { const [k, ...v] = part.split('='); if (k && v.length) scope[k.trim().toLowerCase()] = v.join('=').trim(); });
+  ['category', 'store'].forEach(k => { if (!scope[k] || /^(none|null|all|-)$/i.test(scope[k])) delete scope[k]; });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(scope.start || '') || !/^\d{4}-\d{2}-\d{2}$/.test(scope.end || '')) return { clean: text.replace(m[0], '').trimEnd(), scope: null };
+  if (scope.category && !FINANCE_CATS.some(c => c.id === scope.category)) {
+    const byLabel = FINANCE_CATS.find(c => c.label.toLowerCase() === scope.category.toLowerCase());
+    if (byLabel) scope.category = byLabel.id; else delete scope.category;
+  }
+  if (scope.store) {
+    const real = financeMerchantOptions().find(x => x.toLowerCase() === scope.store.toLowerCase());
+    if (real) scope.store = real; else delete scope.store;
+  }
+  return { clean: text.replace(m[0], '').trimEnd(), scope };
+}
+function chatScopeCount(sc) {
+  return financeAllTransactions().filter(t => t.date >= sc.start && t.date <= sc.end
+    && (!sc.store || t.store === sc.store)
+    && (!sc.category || (t.splits || []).some(x => x.cat === sc.category))).length;
+}
+function chatScopeLabel(sc) {
+  const f = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return [sc.start === sc.end ? f(sc.start) : `${f(sc.start)}–${f(sc.end)}`, sc.category ? financeCat(sc.category).label : '', sc.store || ''].filter(Boolean).join(' · ');
+}
+function chatOpenScope(i) {
+  const sc = chatMessages[i]?.scope; if (!sc) return;
+  // Open History first: it rebuilds the filter dropdowns, which would wipe values set earlier
+  navGo('history');
+  financeClearHistoryFilters?.();
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  set('fin-history-date-start', sc.start); set('fin-history-date-end', sc.end);
+  set('fin-history-cat', sc.category); set('fin-history-merchant', sc.store);
+  historySetView('list');
+  financeRenderHistory(); // filters stay folded; the filter button shows how many are on
+}
+
+askGasAgent = async function () {
+  const input = document.getElementById('chat-question');
+  const btn = document.getElementById('chat-send-btn');
+  const msg = document.getElementById('chat-msg');
+  const question = (input?.value || '').trim();
+  if (!question) return;
+  if (!currentUser || !supabaseClient) { if (msg) { msg.textContent = 'Log in first.'; msg.style.color = 'var(--danger)'; } return; }
+
+  const history = chatHistoryForAI();
+  appendChat('user', question);
+  if (input) { input.value = ''; input.style.height = ''; }
+  if (btn) { btn.disabled = true; btn.textContent = '…'; }
+  if (msg) msg.textContent = '';
+  chatFollowUps = [];
+  document.getElementById('chat-hints')?.classList.add('hidden');
+  const answer = { role: 'assistant', content: '...' };
+  chatMessages.push(answer);
+  renderChatMessages();
+
+  try {
+    const context = buildChatContext(question);
+    const { data: sessionData } = await supabaseClient.auth.getSession();
+    const accessToken = sessionData?.session?.access_token || '';
+    const response = await fetch(GAS_CHAT_FUNCTION_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+      // `entries` carries the same context so an older deployed function still gets the data
+      body: JSON.stringify({ question, messages: history, context, entries: context, version: 2 }),
+    });
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '');
+      let backendMsg = errorText || `Error ${response.status}`;
+      try { const p = JSON.parse(errorText); backendMsg = p?.error || p?.message || backendMsg; } catch {}
+      throw new Error(friendlyAIError(backendMsg, response.status));
+    }
+    let full = '';
+    const finish = (final) => {
+      const cleaned = stripFences(full);
+      const s1 = parseSuggestionsFromText(cleaned);
+      const s2 = chatParseScope(s1.clean);
+      answer.content = s2.clean || (final ? 'I could not generate an answer.' : '...');
+      if (final) { chatFollowUps = s1.suggestions; answer.scope = s2.scope; }
+      renderChatMessages();
+    };
+    if (response.body) {
+      const reader = response.body.getReader(), decoder = new TextDecoder();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        full += decoder.decode(value, { stream: true });
+        // hide the trailing SCOPE / SUGGESTIONS lines while they stream in
+        const partial = full.replace(/\n(SCOPE|SUGGESTIONS):[^\n]*$/i, '');
+        answer.content = stripFences(partial).replace(/\n(SCOPE|SUGGESTIONS):.*$/gim, '') || '...';
+        renderChatMessages();
+      }
+    } else {
+      const data = await response.json().catch(() => ({}));
+      full = data?.answer || '';
+    }
+    finish(true);
+  } catch (err) {
+    console.error('AI chat error:', err);
+    answer.content = friendlyAIError(err.message || err);
+    answer.error = true;
+    chatFollowUps = [];
+    renderChatMessages();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Send'; }
+  }
+};
+
+// Answers: **bold**, "- " bullets, short paragraphs; SCOPE/SUGGESTIONS never shown as text
+formatAIContent = function (content, role = 'assistant') {
+  const raw = String(content || '');
+  if (role !== 'assistant') return escapeHtml(raw);
+  let text = raw.replace(/\n(SUGGESTIONS|SCOPE):.*$/gim, '').replace(/```[\w]*\n?/g, '').replace(/\r\n?/g, '\n').trim();
+  const inline = t => escapeHtml(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(^|\s)\*(\S.*?\S|\S)\*(?=\s|$|[.,!?])/g, '$1<em>$2</em>');
+  const out = [];
+  text.split(/\n{2,}/).forEach(block => {
+    const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+    let list = [];
+    const flush = () => { if (list.length) { out.push(`<ul>${list.map(li => `<li>${inline(li)}</li>`).join('')}</ul>`); list = []; } };
+    lines.forEach(l => {
+      const b = l.match(/^([-•*]|\d+[.)])\s+(.*)$/);
+      if (b) list.push(b[2]);
+      else { flush(); out.push(`<p>${inline(l.replace(/^#+\s*/, ''))}</p>`); }
+    });
+    flush();
+  });
+  return out.join('');
+};
+(function () {
+  const _render = renderChatMessages;
+  renderChatMessages = function () {
+    _render.apply(this, arguments);
+    // "View these transactions" under answers that say what they're based on
+    const wraps = document.querySelectorAll('#chat-window .chat-bubble-wrap.assistant');
+    let ai = 0;
+    chatMessages.forEach((m, i) => {
+      if (m.role !== 'assistant') return;
+      const w = wraps[ai++]; if (!w || !m.scope) return;
+      const n = chatScopeCount(m.scope);
+      const btnEl = document.createElement('button');
+      btnEl.type = 'button'; btnEl.className = 'chat-scope';
+      btnEl.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Based on ${n} transaction${n === 1 ? '' : 's'} · ${escapeHtml(chatScopeLabel(m.scope))}`;
+      btnEl.addEventListener('click', () => chatOpenScope(i));
+      w.querySelector('.chat-message')?.after(btnEl);
+    });
+    if (!chatMessages.length) renderChatHints();
+  };
+})();
+
+// Starter questions from your own data
+function renderChatHints() {
+  const el = document.getElementById('chat-hints'); if (!el) return;
+  const now = new Date();
+  const monthName = now.toLocaleDateString(undefined, { month: 'long' });
+  const prevName = new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString(undefined, { month: 'long' });
+  const hints = [];
+  if (Number(financeState.settings.monthly_limit || 0)) hints.push(`Am I on track for ${monthName}?`);
+  else hints.push(`How does ${monthName} compare to ${prevName} so far?`);
+  try {
+    const ctx = buildChatContext('');
+    const cur = ctx.summaries.months[0]?.by_category || {}, prev = ctx.summaries.this_month_vs_same_point_last_month.by_category || {};
+    const exc = new Set(ctx.meta.excluded_from_discretionary);
+    const up = Object.keys(cur).filter(k => !exc.has(k)).map(k => ({ k, d: cur[k] - (prev[k] || 0) })).sort((a, b) => b.d - a.d)[0];
+    if (up && up.d > 15) hints.push(`Why is ${up.k} up this month?`);
+    const multi = ctx.items.find(it => new Set(it.buys.map(b => b.store)).size > 1 && it.times > 2);
+    if (multi) hints.push(`Where is ${multi.item} cheapest?`);
+    const topStore = Object.keys(ctx.summaries.months[0]?.top_stores || {})[0];
+    if (topStore) hints.push(`What do I usually buy at ${topStore}?`);
+    if (entries.length >= 3) hints.push('How have my gas prices changed?');
+  } catch (e) { console.warn('chat hints', e); }
+  hints.push('Where can I cut back?');
+  el.classList.remove('hidden');
+  el.innerHTML = hints.slice(0, 5).map(h => `<button class="chat-hint" type="button" data-q="${escapeHtml(h)}">${escapeHtml(h)}</button>`).join('');
+  el.querySelectorAll('.chat-hint').forEach(b => b.addEventListener('click', () => useAndSendChatHint(b.dataset.q)));
+}
+(function () {
+  const _st = switchTab;
+  switchTab = function (name) { const r = _st.apply(this, arguments); if (name === 'chat' && !chatMessages.length) renderChatHints(); return r; };
+})();
+// The question box grows with what you type
+document.addEventListener('input', e => { if (e.target.id === 'chat-question') { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 140) + 'px'; } });
 
 </script>
 <!-- ── Drill-down modal (category or merchant) ── -->
