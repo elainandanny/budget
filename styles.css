@@ -3575,3 +3575,24 @@ body.item-card-open .bottom-nav { display: none; }
 .gc-brand-row .ic-field input { text-align: left; font-weight: 600; }
 #gas-card .ic-pills button.date-pill { color: var(--muted); }
 #gas-card .ic-pills button.date-pill.on { color: #2f6fb3; }
+
+/* ══════════════════════════════════════════════════════════════
+   AI chat (Dec 22)
+   ══════════════════════════════════════════════════════════════ */
+.chat-card { padding: var(--sp-3); }
+.chat-window { min-height: 220px; }
+.chat-message.assistant p { margin: 0 0 6px; line-height: 1.5; }
+.chat-message.assistant p:last-child { margin-bottom: 0; }
+.chat-message.assistant p:first-child strong { font-size: 1.05em; }
+.chat-message.assistant ul { margin: 4px 0 8px; padding-left: 18px; }
+.chat-message.assistant li { margin: 2px 0; line-height: 1.45; }
+.chat-scope {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+  border-radius: 999px; padding: 6px 12px; font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer;
+}
+.chat-scope svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.chat-scope:active { background: var(--surface2); }
+.chat-hints { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--sp-2) 0; }
+.chat-hints.hidden { display: none; }
+#chat-question { resize: none; min-height: 44px; }
