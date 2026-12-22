@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.12" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.13" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -9006,10 +9006,29 @@ function buildChatContext(question) {
     const s = stationMap[e.station] || (stationMap[e.station] = { brand: e.brand, visits: 0, ppg_sum: 0, last_ppg: 0, last: '' });
     s.visits++; s.ppg_sum += Number(e.ppg || 0); if (e.date >= s.last) { s.last = e.date; s.last_ppg = Number(e.ppg); }
   });
+  const gasRow = e => ({ date: e.date, station: e.station, brand: e.brand, ppg: e.ppg, gallons: e.gallons, total: e.total, odometer: e.odometer || undefined, full_tank: e.full_tank, mpg: mpgById.get(String(e.id)) ? +mpgById.get(String(e.id)).toFixed(1) : undefined });
+  const gasByMonth = [];
+  for (let i = 0; i < 13; i++) {
+    const ym = toDateKey(new Date(now.getFullYear(), now.getMonth() - i, 1)).slice(0, 7);
+    const list = entries.filter(e => chatYM(e.date) === ym);
+    if (!list.length) continue;
+    const gal = list.reduce((a, e) => a + Number(e.gallons || 0), 0), spent = list.reduce((a, e) => a + Number(e.total || 0), 0);
+    const mp = list.map(e => mpgById.get(String(e.id))).filter(v => Number.isFinite(v) && v > 0);
+    gasByMonth.push({
+      month: ym, fillups: list.length, gallons: +gal.toFixed(2), spent: r2(spent),
+      avg_price_per_gallon: gal ? +(spent / gal).toFixed(3) : null,
+      cheapest_ppg: +Math.min(...list.map(e => Number(e.ppg))).toFixed(3),
+      avg_mpg: mp.length ? +(mp.reduce((a, b) => a + b, 0) / mp.length).toFixed(1) : null,
+      stations: [...new Set(list.map(e => e.station))],
+    });
+  }
+  const winGas = chatWindow(question);
   const gas = {
-    note: 'Gas fill-ups are already counted in monthly totals as category "Gas". Do not add them again.',
+    note: 'gas.by_month has the exact fill-up count, gallons, spend and average price per month — use those numbers as-is for monthly gas questions instead of counting fill-ups. fillups_in_window lists every fill-up in transactions.window. Gas is already counted in the spending totals as category "Gas"; never add it twice.',
+    by_month: gasByMonth,
+    fillups_in_window: entries.filter(e => e.date >= winGas.start && e.date <= winGas.end).sort(sortNewest).map(gasRow),
     stations: Object.entries(stationMap).map(([station, s]) => ({ station, brand: s.brand, visits: s.visits, avg_ppg: +(s.ppg_sum / s.visits).toFixed(3), last_ppg: s.last_ppg, last: s.last })),
-    recent_fillups: [...entries].sort(sortNewest).slice(0, 20).map(e => ({ date: e.date, station: e.station, brand: e.brand, ppg: e.ppg, gallons: e.gallons, total: e.total, odometer: e.odometer || undefined, full_tank: e.full_tank, mpg: mpgById.get(String(e.id)) ? +mpgById.get(String(e.id)).toFixed(1) : undefined })),
+    recent_fillups: [...entries].sort(sortNewest).slice(0, 8).map(gasRow),
   };
   // Transactions for the question's dates (+ anything at a store / with an item it names)
   const win = chatWindow(question);
@@ -9042,6 +9061,7 @@ function buildChatContext(question) {
       category_budgets: catBudgets,
       category_ids: Object.fromEntries(FINANCE_CATS.map(c => [c.id, c.label])),
       conventions: 'USD. Negative totals are returns/price matches and reduce spending. Totals include tax. unit_price is before tax.',
+      rule: 'Pre-computed numbers (summaries.*, gas.by_month, stores, items) are exact. Copy them as-is; only count or add rows yourself when no pre-computed number answers the question, and then only rows inside the requested dates.',
     },
     summaries: { months, this_month_vs_same_point_last_month: prevSamePoint, weeks },
     stores, items, gas,
