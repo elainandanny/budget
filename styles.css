@@ -3248,3 +3248,119 @@ body.logged-in .sticky-bar { margin-top: calc(-1 * var(--sp-2)); }
 .hero-limit-chip { font-size: var(--fs-xs); padding: 5px 12px; min-height: 30px; }
 .hero-stats.two { grid-template-columns: repeat(2, 1fr); }
 .hero-bar { margin-top: var(--sp-3); }
+
+/* ══════════════════════════════════════════════════════════════
+   Calmer layout (Dec 2026)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── Shared bottom sheet ── */
+#app-sheet-backdrop { z-index: 390; }
+.app-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 400;
+  max-width: 640px; margin: 0 auto;
+  max-height: 88vh; max-height: 88dvh;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -10px 40px rgba(0,0,0,0.2);
+  padding-bottom: var(--safe-bottom);
+  animation: sheet-spring 0.32s cubic-bezier(.3,1.25,.5,1);
+  transition: transform 0.2s ease-out;
+}
+.app-sheet.closing { transform: translateY(100%); opacity: 0.6; transition: transform 0.18s ease-in, opacity 0.18s; }
+.app-sheet-grip { width: 40px; height: 5px; border-radius: 999px; background: var(--border); margin: 8px auto 0; flex: 0 0 auto; }
+.app-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); flex: 0 0 auto; touch-action: none; }
+.app-sheet-title { font-size: var(--fs-lg); font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-sheet-close { width: 34px; height: 34px; }
+.app-sheet-close svg { width: 18px; height: 18px; }
+.app-sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 var(--sp-4) var(--sp-5); }
+.app-sheet-body > .chart-card:first-child, .app-sheet-body > div > .chart-card:first-child { margin-top: 0; }
+body.sheet-open { overflow: hidden; }
+
+/* ── Home: one card + flat sections ── */
+.home-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: var(--sp-4);
+  margin-bottom: var(--sp-3);
+}
+.home-card .hero { margin: 0; }
+.home-card .week-card { border: none; border-radius: 0; padding: var(--sp-3) 0 0; margin: var(--sp-3) 0 0; border-top: 1px solid var(--border); background: none; }
+.home-card .hero-amount { font-size: 38px; }
+.home-card #finance-week:empty { display: none; }
+
+.recap-row {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-2);
+  width: 100%; padding: 10px var(--sp-4); margin-bottom: var(--sp-3);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  font: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+.recap-row-title { font-size: var(--fs-xs); font-weight: 800; white-space: nowrap; }
+.recap-row-text { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.recap-row-text strong { color: var(--text); }
+.row-chev { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+.recap-sheet p { font-size: var(--fs-md); line-height: 1.55; margin-bottom: var(--sp-2); color: var(--muted); }
+.recap-sheet strong { color: var(--text); }
+
+.home-section { padding: var(--sp-1) var(--sp-1) 0; }
+.section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-2); }
+.section-head .section-title { margin: 0; }
+
+/* ── Grouped rows (Budgets) ── */
+.list-group { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); margin-bottom: var(--sp-3); overflow: hidden; }
+.list-row {
+  display: flex; align-items: center; gap: var(--sp-2); width: 100%;
+  min-height: 52px; padding: 0 var(--sp-4);
+  border: none; border-bottom: 1px solid var(--border); background: none;
+  font: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+.list-row:last-child { border-bottom: none; }
+.list-row:active { background: var(--surface2); }
+.list-row-label { flex: 1; font-weight: 600; }
+.list-row-value { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.sheet-parking { display: none; }
+/* Sections moved into the sheet: the sheet header already names them */
+.app-sheet-body .chart-card { border: none; padding: 0; background: none; }
+.app-sheet-body .chart-card > .section-title:first-child,
+.app-sheet-body .chart-card > .filter-header:first-child .section-title,
+.app-sheet-body .chart-card > .filter-header > div > .section-title { display: none; }
+.app-sheet-body #budget-rec-card .metric-sub { margin-top: 0; }
+
+/* ── Transaction sheet ── */
+.tx-sheet-top { margin-bottom: var(--sp-3); }
+.tx-sheet-top .tx-amt { font-size: 32px; font-weight: 800; }
+.tx-sheet .tx-item-list { margin-bottom: var(--sp-3); }
+.tx-sheet .tx-actions .small-btn { flex: 1; min-height: 44px; }
+.tx-row-wrap .tx-expand { display: none !important; } /* details render in the sheet now */
+
+/* ── History: view switch + calendar ── */
+.history-view-toggle { margin-bottom: var(--sp-3); }
+.history-calendar .calendar-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-2); }
+.history-calendar .calendar-details { margin-top: var(--sp-3); }
+
+/* ── Fewer boxes: History lists sit on the page with dividers ── */
+.day-group { background: none; border: none; border-radius: 0; margin-bottom: var(--sp-4); }
+.day-head { background: color-mix(in srgb, var(--bg) 92%, transparent); border-bottom: 1px solid var(--border); border-radius: 0; padding: var(--sp-2) var(--sp-1); }
+.tx-item.tx-row { background: var(--bg); padding: var(--sp-3) var(--sp-1); }
+.tx-row-wrap:last-child { border-radius: 0; }
+.tx-row:active { background: var(--surface2); }
+.calendar-details .tx-row-wrap, #finance-history-list > .tx-row-wrap { background: none; border: none; border-bottom: 1px solid var(--border); border-radius: 0; margin: 0; }
+.home-section .cat-line { padding: 12px var(--sp-1); }
+
+/* ── Add: date pill ── */
+.date-pill {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; margin-bottom: var(--sp-3);
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  font-size: var(--fs-sm); font-weight: 700; color: var(--text); cursor: pointer;
+}
+.date-pill svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.date-pill .date-pill-caret { width: 14px; height: 14px; color: var(--muted); }
+.date-pill.not-today { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); border-color: var(--accent); }
+.date-pill input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: none; padding: 0; margin: 0; }
+.limit-edit > summary { margin: var(--sp-3) 0 0; }
+.limit-edit[open] > summary { margin-bottom: var(--sp-3); }
+#finance-budget-overview .budget-pct { margin-bottom: 0; }
+#finance-category-budget-card .section-title { margin-bottom: var(--sp-3); }
