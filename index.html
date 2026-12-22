@@ -5516,11 +5516,12 @@ function receiptFileChosen(e) {
     document.getElementById('receipt-upload-msg').textContent = 'Processing…';
     document.getElementById('receipt-analyze-btn').disabled = true;
 
-    receiptPrepImage(dataUrl).then(({ parts, kb }) => {
+    receiptPrepImage(dataUrl).then(({ parts, kb, tokens }) => {
       _receiptImageParts = parts;
       _receiptImageB64   = parts[0];
       _receiptImageType  = 'image/jpeg';
-      document.getElementById('receipt-upload-msg').textContent = parts.length > 1 ? `Long receipt — split into 2 parts (${kb} KB)` : '';
+      document.getElementById('receipt-upload-msg').textContent = parts.length > 1 ? 'Long receipt — sent as 2 parts' : '';
+      console.log('[receipt] image', { parts: parts.length, kb, tokens });
       document.getElementById('receipt-analyze-btn').disabled = false;
     }).catch(err => {
       document.getElementById('receipt-upload-msg').textContent = '⚠ ' + err.message;
@@ -5559,17 +5560,16 @@ function receiptSystemPrompt() {
   return `Extract every purchased line from the receipt and call the receipt tool.
 
 Items:
-- n: readable name, not the SKU code.
-- a: line total after that item's own discount lines (e.g. "/1709318 5.00-" under it). Never list discount, subtotal, tax, total, membership or "you saved" lines as items.
-- q: count (default 1). Weight-priced lines: q = weight and u = "lb" (or oz/kg); omit u otherwise.
-- t: 1 taxable, 0 not. BJ's T=taxable N=not. Costco A=taxable E/F=exempt. Others: T, TX or * marks taxable. Unsure → 1.
+- n: readable name. Skip SKU numbers; expand abbreviations only when obvious (EBWMNWFFLTOP → Eddie Bauer Women's Waffle Top), else keep as printed.
+- a: line total minus any discount line printed right under it ("Discount -0.75", "0000407069 / 1938012 5.00-S", "3.00-"). Never list discount, subtotal, tax, total, payment, savings or member lines as items.
+- q: count (default 1). Weight lines ("3.03 lb @ $1.29/lb"): q = weight, u = "lb" (or oz/kg); omit u otherwise.
+- t: tax flag, printed left or right of the line. Costco A=taxable, E/F=exempt. BJ's T=taxable, N=not. Elsewhere T/TX/* = taxable, F/E = food/exempt. If the printed tax is 0, every t = 0. Unsure → 1.
 - c: one of ${cats}. Tips go in the meal's category.
 
 Totals: sub = printed SUBTOTAL, tax = printed TAX amount (null only if no tax line), tot = printed TOTAL. Items should sum to sub and sub + tax should equal tot; if not, re-read before answering.
-d = date YYYY-MM-DD or null. pay = credit, debit, cash or other.
+d = date YYYY-MM-DD or null. pay = credit, debit, cash or other ("Card"/Visa etc. → credit unless it says debit).
 Several images = overlapping parts of ONE receipt, top to bottom; list lines in the overlap once.`;
 }
-
 function receiptTool() {
   return {
     name: 'receipt',
@@ -5604,31 +5604,105 @@ function receiptTool() {
   };
 }
 
-// ── Image prep: grayscale JPEG, ≤1568px, tall receipts split in two ──
+// ── Image prep ─────────────────────────────────────────
+// 1. Crop to the receipt paper (photos are often mostly table/desk)
+// 2. Keep each image within Claude's own limit (≤1568px side, ≤~1.15 MP); bigger just gets
+//    shrunk again on their side, and every extra pixel is paid for as tokens
+// 3. Grayscale JPEG (smaller upload)
+// 4. Very long receipts that would get squeezed too narrow are sent as 2 overlapping halves
+const RECEIPT_MAX_PIXELS = 1150000;
+
+// Finds the bright paper region on a small copy of the photo. Returns {x,y,w,h} in
+// source pixels, or null when unsure (then the full photo is used).
+function receiptFindPaper(img) {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const k = 200 / Math.max(W, H);
+  const w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, w, h);
+  let px;
+  try { px = ctx.getImageData(0, 0, w, h).data; } catch { return null; }
+
+  // Luminance + Otsu threshold → paper vs background
+  const lum = new Uint8Array(w * h), hist = new Array(256).fill(0);
+  for (let i = 0; i < w * h; i++) {
+    const r = px[i*4], g = px[i*4+1], b = px[i*4+2];
+    const L = Math.round(0.299*r + 0.587*g + 0.114*b);
+    lum[i] = L; hist[L]++;
+  }
+  let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sumB = 0, wB = 0, best = 0, thr = 200;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (!wB) continue;
+    const wF = w*h - wB; if (!wF) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB, mF = (sum - sumB) / wF;
+    const between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > best) { best = between; thr = t; }
+  }
+  const bright = i => lum[i] > thr;
+
+  // Longest run of columns that are mostly paper, then rows within those columns
+  // (bridges short dark bands such as a logo, a barcode or a pen mark)
+  const run = (n, frac, minFrac) => {
+    const max = Math.max(...frac), gap = Math.max(2, Math.round(n * 0.08));
+    const on = frac.map(f => f > max * minFrac);
+    let bs = -1, be = -1, s = -1, lastOn = -1;
+    for (let i = 0; i <= n; i++) {
+      if (i < n && on[i]) { if (s < 0 || i - lastOn > gap) { if (s >= 0 && lastOn + 1 - s > be - bs) { bs = s; be = lastOn + 1; } s = i; } lastOn = i; }
+    }
+    if (s >= 0 && lastOn + 1 - s > be - bs) { bs = s; be = lastOn + 1; }
+    return [bs, be];
+  };
+  const colFrac = [];
+  for (let x = 0; x < w; x++) { let n = 0; for (let y = 0; y < h; y++) n += bright(y*w + x); colFrac.push(n / h); }
+  const [x0, x1] = run(w, colFrac, 0.5);
+  if (x0 < 0) return null;
+  const rowFrac = [];
+  for (let y = 0; y < h; y++) { let n = 0; for (let x = x0; x < x1; x++) n += bright(y*w + x); rowFrac.push(n / (x1 - x0)); }
+  const [y0, y1] = run(h, rowFrac, 0.3);
+  if (y0 < 0) return null;
+
+  // Pad a little (tax letters sometimes sit at the very edge), then sanity-check
+  const pad = Math.round(Math.max(w, h) * 0.02);
+  const bx0 = Math.max(0, x0 - pad), bx1 = Math.min(w, x1 + pad);
+  const by0 = Math.max(0, y0 - pad), by1 = Math.min(h, y1 + pad);
+  const area = (bx1 - bx0) * (by1 - by0) / (w * h);
+  if (area > 0.85 || area < 0.06) return null; // already tight, or probably wrong
+  return { x: Math.round(bx0 / k), y: Math.round(by0 / k), w: Math.round((bx1 - bx0) / k), h: Math.round((by1 - by0) / k) };
+}
+
+function receiptFitScale(w, h) {
+  return Math.min(1, RECEIPT_MAX_SIDE / Math.max(w, h), Math.sqrt(RECEIPT_MAX_PIXELS / (w * h)));
+}
+
 function receiptPrepImage(dataUrl) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const W = img.naturalWidth, H = img.naturalHeight;
-      // A long receipt shrunk to 1568px tall makes the text tiny; two halves stay readable.
-      const tiles = H / W > 2.6 ? [[0, 0.54], [0.46, 1]] : [[0, 1]];
+      const box = receiptFindPaper(img) || { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+      // Split only when one image would squeeze the receipt under ~420px wide (text gets too small)
+      const split = box.w * receiptFitScale(box.w, box.h) < 420 && box.h > box.w * 2;
+      const tiles = split ? [[0, 0.54], [0.46, 1]] : [[0, 1]];
       const parts = [];
-      let bytes = 0;
+      let bytes = 0, tokens = 0;
       for (const [top, bottom] of tiles) {
-        const sy = Math.round(H * top), sh = Math.round(H * (bottom - top));
-        const scale = Math.min(1, RECEIPT_MAX_SIDE / Math.max(W, sh));
-        const w = Math.round(W * scale), h = Math.round(sh * scale);
+        const sy = box.y + Math.round(box.h * top), sh = Math.round(box.h * (bottom - top));
+        const scale = receiptFitScale(box.w, sh);
+        const w = Math.round(box.w * scale), h = Math.round(sh * scale);
         const canvas = document.createElement('canvas');
         canvas.width = w; canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
-        try { ctx.filter = 'grayscale(1)'; } catch {} // smaller upload; ignored where unsupported
-        ctx.drawImage(img, 0, sy, W, sh, 0, 0, w, h);
+        try { ctx.filter = 'grayscale(1)'; } catch {}
+        ctx.drawImage(img, box.x, sy, box.w, sh, 0, 0, w, h);
         const b64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
         bytes += b64.length * 0.75;
+        tokens += Math.round(w * h / 750);
         parts.push(b64);
       }
-      resolve({ parts, kb: Math.round(bytes / 1024) });
+      resolve({ parts, kb: Math.round(bytes / 1024), tokens });
     };
     img.onerror = () => reject(new Error('Could not read that image.'));
     img.src = dataUrl;
