@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.7" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.9" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -414,12 +414,24 @@
     </div>
 
 <div id="tab-gas" class="panel top-panel">
-      <div class="tabs gas-tabs">
-        <button class="tab gas-subtab active" type="button" onclick="switchGasTab('dashboard')">Dashboard</button>
-        <button class="tab gas-subtab" type="button" onclick="switchGasTab('log')">Add Fill-Up</button>
-        <button class="tab gas-subtab" type="button" onclick="switchGasTab('history')">History</button>
+      <div class="seg-toggle gas-view-toggle" role="group" aria-label="Gas view">
+        <button class="seg-btn active" id="gas-seg-dashboard" type="button" onclick="switchGasTab('dashboard')">Overview</button>
+        <button class="seg-btn" id="gas-seg-history" type="button" onclick="switchGasTab('history')">Fill-ups</button>
       </div>
 <div id="gas-dashboard" class="gas-panel active">
+      <div class="home-card" id="gas-hero"></div>
+      <section class="home-section">
+        <div class="section-head"><span class="section-title">Recent fill-ups</span><button class="link-btn" type="button" onclick="switchGasTab('history')">See all</button></div>
+        <div id="gas-recent"></div>
+      </section>
+      <div class="list-group">
+        <button type="button" class="list-row" onclick="gasOpen('charts')"><span class="list-row-label">Charts</span><span class="list-row-value" id=""></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button type="button" class="list-row" onclick="gasOpen('map')"><span class="list-row-label">Station map</span><span class="list-row-value" id="gas-row-stations"></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button type="button" class="list-row" onclick="gasOpen('calendar')"><span class="list-row-label">Calendar</span><span class="list-row-value" id=""></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button type="button" class="list-row" onclick="gasOpen('filters')"><span class="list-row-label">Filters</span><span class="list-row-value" id="gas-row-filters"></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <div class="sheet-parking">
+        <div id="gsec-filters" class="hidden">
       <div class="filter-card collapsed" id="dashboard-filter-card">
         <div class="filter-header">
           <div class="section-title">Dashboard filters</div>
@@ -452,7 +464,8 @@
           <button class="small-btn" onclick="clearFilters()">Clear filters</button>
         </div>
       </div>
-
+        </div>
+        <div id="gsec-charts" class="hidden">
       <div class="metrics" id="metrics-row"></div>
       <div class="chart-card">
         <div class="section-title">Total spend over time</div>
@@ -472,6 +485,8 @@
           <div class="chart-wrap-sm"><canvas id="chart-mpg"></canvas></div>
         </div>
       </div>
+        </div>
+        <div id="gsec-map" class="hidden">
       <div class="chart-card map-card">
         <div class="map-title-row">
           <div class="section-title">Station map</div>
@@ -511,6 +526,8 @@
           </div>
         </div>
       </div>
+        </div>
+        <div id="gsec-calendar" class="hidden">
       <div class="chart-card calendar-card">
         <div class="section-title">Fill-up calendar</div>
         <div class="calendar-head">
@@ -521,10 +538,11 @@
         <div class="calendar-grid" id="calendar-grid"></div>
         <div class="calendar-details" id="calendar-details"></div>
       </div>
+        </div>
+      </div>
     </div>
 <div id="gas-log" class="gas-panel">
       <div class="form-card">
-        <div class="section-title mb-14">Fill-up details</div>
         <datalist id="brand-options"></datalist>
         <datalist id="station-options"></datalist>
 
@@ -532,14 +550,16 @@
           <div class="form-group">
             <label class="form-label">Brand</label>
             <input class="form-input" id="f-brand" list="brand-options" placeholder="e.g. BJ's, Shell, Costco" />
-            <select class="form-select quick-select" id="f-brand-picker" onchange="chooseSuggestion('brand', this.value)">
+            <div class="merchant-chips" id="f-brand-chips"></div>
+            <select class="form-select quick-select hidden" id="f-brand-picker" onchange="chooseSuggestion('brand', this.value)">
               <option value="">Select recent brand...</option>
             </select>
           </div>
           <div class="form-group">
             <label class="form-label">Station</label>
             <input class="form-input" id="f-station" list="station-options" placeholder="e.g. BJ Route 10" oninput="autofillStationAddress()" onchange="autofillStationAddress()" />
-            <select class="form-select quick-select" id="f-station-picker" onchange="chooseSuggestion('station', this.value)">
+            <div class="merchant-chips" id="f-station-chips"></div>
+            <select class="form-select quick-select hidden" id="f-station-picker" onchange="chooseSuggestion('station', this.value)">
               <option value="">Select recent station...</option>
             </select>
           </div>
@@ -571,7 +591,7 @@
             <label class="full-tank-row"><input type="checkbox" id="f-full-tank" checked /> Full tank</label>
           </div>
         
-          <div class="section-title form-grid-full" style="margin-top:16px;">Address</div>
+          <details class="form-grid-full addr-details"><summary class="small-btn">Address <span class="metric-sub">(fills in from the station)</span></summary><div class="form-grid-2 addr-grid">
           <div class="form-group">
             <label class="form-label">Address 1</label>
             <input class="form-input" id="f-address1" placeholder="831 State Route 10" />
@@ -588,6 +608,7 @@
             <label class="form-label">ZIP</label>
             <input class="form-input" id="f-zip" placeholder="07891" />
           </div>
+          </div></details>
         </div>
 
         <div class="add-actions-grid">
@@ -824,6 +845,7 @@
         <button type="button" class="sheet-tile" onclick="navGo('add-expense')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span><span>Expense</span></button>
         <button type="button" class="sheet-tile" onclick="navGo('scan')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></span><span>Scan receipt</span></button>
         <button type="button" class="sheet-tile" onclick="navGo('add-return')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></span><span>Return / price match</span></button>
+        <button type="button" class="sheet-tile" onclick="navGo('add-gas')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12"/><path d="M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 7h4"/></svg></span><span>Gas fill-up</span></button>
         <button type="button" class="sheet-tile" onclick="navGo('add-income')"><span class="sheet-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/></svg></span><span>Income</span></button>
       </div>
     </div>
@@ -2778,6 +2800,7 @@ function financeChartTransactions(){ const f=financeDashboardFilterState(); retu
 function financeDashboardIncome(){ const f=financeDashboardFilterState(); return financeState.income.filter(i=>{ const month=String(i.date||'').slice(0,7); if(f.hasRange){ if(f.start && month < f.start) return false; if(f.end && month > f.end) return false; return true; } const current = `${financeMonth.getFullYear()}-${String(financeMonth.getMonth()+1).padStart(2,'0')}`; return month === current; }); }
 function financeTransactionsForChartMonth(y,m){ const f=financeDashboardFilterState(); return financeAllTransactions().filter(t=>{ const x=financeYM(t.date); return x.y===y && x.m===m && financeTransactionMatchesFilters(t,{...f,hasRange:false,start:'',end:''},false); }); }
 let financeCurrentTab = 'dashboard';
+let financeHistoryView = 'calendar'; // which History view is showing; only it draws the edit form
 function financeSwitch(name){
   financeCurrentTab = name;
   const panels = ['dashboard','add','history','budgets','subs','scan'];
@@ -2788,8 +2811,8 @@ function financeSwitch(name){
 }
 function financeCancelEditTransaction(){
   financeEditingTransactionId = null;
-  if (financeCurrentTab === 'dashboard') financeRenderCalendar();
-  else financeRenderHistory();
+  financeRenderCalendar();
+  financeRenderHistory();
 }
 function financeRenderAll(){ financeInitUI(); financeRenderDashboard(); financeRenderRecent(); financeRenderHistory(); financeRenderBudgets(); financeRenderSubs(); }
 function financeChangeMonth(delta){ financeMonth = new Date(financeMonth.getFullYear(), financeMonth.getMonth()+delta, 1); financeCalendarMonth = new Date(financeMonth); financeRenderDashboard(); }
@@ -3705,7 +3728,7 @@ function financeRenderCalendar(){
     return;
   }
   details.innerHTML = selected.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))).map(t =>
-    t.id === financeEditingTransactionId ? financeEditTransactionCard(t) : financeTransactionCard(t)
+    (t.id === financeEditingTransactionId && financeHistoryView === 'calendar') ? financeEditTransactionCard(t) : financeTransactionCard(t)
   ).join('');
 }
 function financeToggleRecent(){
@@ -3775,7 +3798,7 @@ function financeRenderHistory(){
   const nFilters = ['fin-history-merchant','fin-history-cat','fin-history-type','fin-history-payment','fin-history-date-start','fin-history-date-end'].filter(id => document.getElementById(id)?.value).length;
   const badge = document.getElementById('finance-history-filter-count');
   if (badge) { badge.textContent = nFilters; badge.classList.toggle('hidden', !nFilters); }
-  const card = t => t.id===financeEditingTransactionId ? financeEditTransactionCard(t) : financeTransactionCard(t);
+  const card = t => (t.id===financeEditingTransactionId && financeHistoryView === 'list') ? financeEditTransactionCard(t) : financeTransactionCard(t);
   if (!rows.length) { el.innerHTML = '<div class="empty">No transactions found.</div>'; return; }
   // Sorted by date: group under sticky day headers with each day's total
   if ((document.getElementById('fin-history-sort')?.value || 'date') === 'date') {
@@ -4083,7 +4106,7 @@ function financeEditGroupToggle(catId) {
 function financeEditMergeDupes(name) {
   const lower = name.toLowerCase();
   // Collect all edit rows with matching name
-  const matches = [...document.querySelectorAll('#edit-fin-item-lines .edit-item-inline')]
+  const matches = [...(document.getElementById('edit-fin-item-lines')?.querySelectorAll('.edit-item-inline') || [])]
     .filter(row => (row.querySelector('[data-role="item-name"]')?.value || '').toLowerCase() === lower);
   if (matches.length < 2) return;
   // Sum all amounts into the first, remove the rest
@@ -4114,11 +4137,8 @@ function financeStartEditTransaction(id){
   const t = financeState.transactions.find(x => x.id === id);
   financeEditingTransactionId = id;
   financeEditSplitMode = (t?.splits?.length || 0) > 1 ? 'split' : 'quick';
-  if (financeCurrentTab === 'dashboard') {
-    financeRenderCalendar();
-  } else {
-    financeRenderHistory();
-  }
+  financeRenderCalendar();
+  financeRenderHistory();
   setTimeout(() => {
     const card = document.getElementById('tx-card-' + id);
     card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -4136,7 +4156,7 @@ async function financeSaveEditTransaction(id){
   if(!date || !Number.isFinite(total) || total<=0){ financeShowMsg('edit-fin-msg','Date and positive amount are required.',true); return; }
 
   let splits=[];
-  const itemLines = document.querySelectorAll('#edit-fin-item-lines .edit-item-inline');
+  const itemLines = (document.getElementById('edit-fin-item-lines')?.querySelectorAll('.edit-item-inline') || []);
   if (itemLines.length > 0) {
     // Grouped itemized edit — read from all inline edit rows (expanded or not)
     itemLines.forEach(row => {
@@ -6846,7 +6866,7 @@ function financeEditQtyChanged(input) {
 
 function financeEditStickyUpdate() {
   let sum = 0;
-  document.querySelectorAll('#edit-fin-item-lines .edit-item-inline').forEach(row => {
+  (document.getElementById('edit-fin-item-lines')?.querySelectorAll('.edit-item-inline') || []).forEach(row => {
     const totalEl = row.querySelector('[data-role="item-amt"]');
     const amount = parseFloat(totalEl?.value);
     if (Number.isFinite(amount)) sum += amount;
@@ -6958,7 +6978,7 @@ function financeEditAddItemLine() {
 
 const financeSaveEditTransactionOriginalForUnitFix = financeSaveEditTransaction;
 financeSaveEditTransaction = async function(id) {
-  document.querySelectorAll('#edit-fin-item-lines .edit-item-inline').forEach(row => {
+  (document.getElementById('edit-fin-item-lines')?.querySelectorAll('.edit-item-inline') || []).forEach(row => {
     financeItemCalcTotal(row);
   });
   financeEditStickyUpdate();
@@ -7658,11 +7678,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') appSheetClos
 // ── History: List / Calendar ──────────────────────────────
 function historySetView(view) {
   const cal = view === 'calendar';
+  financeHistoryView = cal ? 'calendar' : 'list';
   document.getElementById('history-calendar')?.classList.toggle('hidden', !cal);
   document.getElementById('history-list-view')?.classList.toggle('hidden', cal);
   document.getElementById('history-view-list')?.classList.toggle('active', !cal);
   document.getElementById('history-view-calendar')?.classList.toggle('active', cal);
-  if (cal) financeRenderCalendar();
+  financeRenderCalendar();
+  financeRenderHistory();
 }
 financeChangeCalendarMonth = function (delta) {
   financeCalendarMonth = new Date(financeCalendarMonth.getFullYear(), financeCalendarMonth.getMonth() + delta, 1);
@@ -7831,7 +7853,7 @@ document.addEventListener('focusin', e => {
   if (el.matches?.('input:not([type="checkbox"]):not([type="date"]), textarea, select') && !el.closest('.app-sheet, .drilldown-sheet')) {
     // Room below the form so the last field can still move up above the keyboard
     clearTimeout(financeKeepInView._t);
-    if (el.matches('input, textarea')) document.body.classList.add('typing');
+    if (el.matches('input:not([type="date"]), textarea')) document.body.classList.add('typing');
     financeKeepInView(el);
   }
 });
@@ -7970,6 +7992,280 @@ function financeFilterMerchantPicker(q) {
   };
 })();
 function drilldownShowFilters() { document.getElementById('drilldown-modal')?.classList.remove('compact'); }
+
+// ── Gas: Overview / Fill-ups, sections in the sheet ───────
+let gasCurrentTab = 'dashboard';
+switchGasTab = function (name) {
+  gasCurrentTab = name;
+  document.querySelectorAll('.gas-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('gas-' + name)?.classList.add('active');
+  document.getElementById('gas-seg-dashboard')?.classList.toggle('active', name === 'dashboard');
+  document.getElementById('gas-seg-history')?.classList.toggle('active', name === 'history');
+  document.querySelector('.gas-view-toggle')?.classList.toggle('hidden', name === 'log');
+  if (name === 'dashboard') renderGasOverview();
+  if (name === 'history') renderHistory();
+  if (name === 'log') renderGasChips();
+  if (typeof navSyncActive === 'function') navSyncActive();
+  if (typeof financePanelEnter === 'function') financePanelEnter();
+  window.scrollTo(0, 0);
+};
+const GAS_SECTIONS = {
+  charts: { title: 'Gas charts', onOpen: () => { renderMetrics(); renderCharts(); } },
+  map: { title: 'Station map', onOpen: () => renderStationMap() },
+  calendar: { title: 'Fill-up calendar', onOpen: () => renderCalendar() },
+  filters: { title: 'Filters', onClose: () => renderAll() },
+};
+function gasOpen(key) {
+  const sec = GAS_SECTIONS[key], node = document.getElementById('gsec-' + key);
+  if (!sec || !node) return;
+  appSheetOpen({ title: sec.title, node, onOpen: sec.onOpen, onClose: sec.onClose });
+}
+function gasYM(d) { return String(d || '').slice(0, 7); }
+function renderGasOverview() {
+  const hero = document.getElementById('gas-hero');
+  if (!hero || !Array.isArray(entries)) return;
+  const now = new Date();
+  const thisM = toDateKey(now).slice(0, 7);
+  const prevM = toDateKey(new Date(now.getFullYear(), now.getMonth() - 1, 1)).slice(0, 7);
+  const inM = entries.filter(e => gasYM(e.date) === thisM);
+  const inPrev = entries.filter(e => gasYM(e.date) === prevM);
+  const spend = inM.reduce((a, e) => a + Number(e.total || 0), 0);
+  const prevSpend = inPrev.reduce((a, e) => a + Number(e.total || 0), 0);
+  const gal = inM.reduce((a, e) => a + Number(e.gallons || 0), 0);
+  const ppg = gal ? spend / gal : 0;
+  const recent = [...entries].sort(sortNewest);
+  const mpgs = recent.map(e => calculateMpgForEntry(e)).filter(v => Number.isFinite(v) && v > 0).slice(0, 5);
+  const mpg = mpgs.length ? mpgs.reduce((a, b) => a + b, 0) / mpgs.length : null;
+  const delta = spend - prevSpend;
+  const prevName = new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString(undefined, { month: 'short' });
+  hero.innerHTML = `
+    <div class="gas-hero-top"><div>
+    <div class="hero-label">Gas this month</div>
+    <div class="hero-amount metric-value">${financeFmt(spend)}</div></div>
+    <button class="today-log" type="button" onclick="switchGasTab('log')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button></div>
+    <div class="hero-sub"><span class="${delta > 0 ? 'pace-bad' : 'pace-good'}">${prevSpend || spend ? (delta === 0 ? 'same as ' + prevName : `${delta > 0 ? '▲' : '▼'} ${financeFmt(Math.abs(delta))} vs ${prevName}`) : 'No fill-ups yet'}</span></div>
+    <div class="gas-stats">
+      <div><div class="hero-stat-label">Avg $/gal</div><div class="hero-stat-value">${ppg ? '$' + ppg.toFixed(3) : '—'}</div></div>
+      <div><div class="hero-stat-label">Gallons</div><div class="hero-stat-value">${gal ? gal.toFixed(1) : '—'}</div></div>
+      <div><div class="hero-stat-label">MPG (last 5)</div><div class="hero-stat-value">${mpg ? mpg.toFixed(1) : '—'}</div></div>
+    </div>`;
+  financeCountUp(hero.querySelector('.hero-amount'), 'gas-hero');
+  const list = document.getElementById('gas-recent');
+  if (list) list.innerHTML = recent.slice(0, 3).map(e => `
+      <button type="button" class="gas-row" onclick="gasOpenEntry('${e.id}')">
+        <div class="tx-main"><div class="tx-title">${escapeHtml(e.brand || '—')}${e.station ? ' · ' + escapeHtml(e.station) : ''}</div>
+          <div class="tx-sub">${financeDayLabel(e.date)} · $${Number(e.ppg || 0).toFixed(3)}/gal · ${Number(e.gallons || 0).toFixed(2)} gal</div></div>
+        <div class="tx-amt">${financeFmt(e.total)}</div>
+      </button>`).join('') || '<div class="empty">No fill-ups yet.</div>';
+  const st = document.getElementById('gas-row-stations');
+  if (st) { const n = new Set(entries.map(e => e.station).filter(Boolean)).size; st.textContent = n ? `${n} station${n === 1 ? '' : 's'}` : ''; }
+  const fc = document.getElementById('gas-row-filters');
+  if (fc) { const n = ['filter-brand', 'filter-station', 'filter-month-start', 'filter-month-end'].filter(id => document.getElementById(id)?.value).length; fc.textContent = n ? `${n} on` : ''; }
+}
+function renderGasChips() {
+  const make = (key, id, type) => {
+    const el = document.getElementById(id); if (!el) return;
+    el.innerHTML = uniqueByRecent(key).slice(0, 8).map(v =>
+      `<button type="button" class="chip" data-v="${escapeHtml(v)}" onclick="chooseSuggestion('${type}', this.dataset.v); renderGasChipActive()">${escapeHtml(v)}</button>`).join('');
+  };
+  make('brand', 'f-brand-chips', 'brand');
+  make('station', 'f-station-chips', 'station');
+  renderGasChipActive();
+}
+function renderGasChipActive() {
+  const b = (document.getElementById('f-brand')?.value || '').trim(), st = (document.getElementById('f-station')?.value || '').trim();
+  document.querySelectorAll('#f-brand-chips .chip').forEach(c => c.classList.toggle('active', c.dataset.v === b));
+  document.querySelectorAll('#f-station-chips .chip').forEach(c => c.classList.toggle('active', c.dataset.v === st));
+}
+(function () {
+  const _ra = renderAll;
+  renderAll = function () { const r = _ra.apply(this, arguments); renderGasOverview(); renderGasChips(); return r; };
+  // + menu → Gas fill-up
+  const _go = navGo;
+  navGo = function (dest) {
+    if (dest === 'add-gas') {
+      navCloseSheets();
+      switchTab('gas');
+      switchGasTab('log');
+      return;
+    }
+    const r = _go.apply(this, arguments);
+    if (dest === 'gas') switchGasTab('dashboard');
+    return r;
+  };
+  // Page titles for the gas views
+  const _sync = navSyncActive;
+  navSyncActive = function () {
+    const r = _sync.apply(this, arguments);
+    if (document.getElementById('tab-gas')?.classList.contains('active')) {
+      const el = document.getElementById('page-title');
+      if (el) el.textContent = gasCurrentTab === 'log' ? 'Add fill-up' : 'Gas';
+    }
+    return r;
+  };
+})();
+document.addEventListener('input', e => { if (e.target.id === 'f-brand' || e.target.id === 'f-station') renderGasChipActive(); });
+
+// After saving a fill-up, go back to the Gas overview (like finance Save)
+(function () {
+  const _add = addEntry;
+  addEntry = async function () {
+    const msg = document.getElementById('save-msg');
+    if (msg) msg.textContent = '';
+    const station = document.getElementById('f-station')?.value.trim();
+    const total = Number(document.getElementById('f-total')?.value || 0);
+    const r = await _add.apply(this, arguments);
+    if (/saved/i.test(msg?.textContent || '')) {
+      const e = { station, total };
+      if (navigator.vibrate) navigator.vibrate(10);
+      appToast(`Saved ${financeFmt(e?.total || 0)} at ${e?.station || e?.brand || 'the station'}`);
+      switchGasTab('dashboard');
+    }
+    return r;
+  };
+})();
+
+// ── Fill-ups: one line each; details + edit in the sheet ──
+// (Edit used to open inside the desktop table, which is hidden on phones, so it did nothing.)
+renderGasMobileCards = function (historyData) {
+  const container = document.getElementById('gas-mobile-list');
+  if (!container) return;
+  if (!historyData.length) { container.innerHTML = '<div class="empty">No fill-ups yet — add your first one!</div>'; return; }
+  const groups = [];
+  historyData.forEach(e => { const k = gasYM(e.date); const g = groups[groups.length - 1]; if (g && g.k === k) g.rows.push(e); else groups.push({ k, rows: [e] }); });
+  container.innerHTML = groups.map(g => {
+    const d = new Date(g.k + '-01T12:00:00');
+    const sum = g.rows.reduce((a, e) => a + Number(e.total || 0), 0);
+    return `<section class="day-group"><div class="day-head"><span>${d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span><span>${financeFmt(sum)}</span></div>
+      ${g.rows.map(e => { const mpg = calculateMpgForEntry(e); return `
+        <button type="button" class="gas-row" onclick="gasOpenEntry('${e.id}')">
+          <div class="tx-main"><div class="tx-title">${escapeHtml(e.brand)} · ${escapeHtml(e.station)}</div>
+            <div class="tx-sub">${financeDayLabel(e.date)} · $${Number(e.ppg).toFixed(3)}/gal · ${Number(e.gallons).toFixed(2)} gal${mpg && Number.isFinite(mpg) ? ' · ' + mpg.toFixed(1) + ' mpg' : ''}</div></div>
+          <div class="tx-amt">${financeFmt(e.total)}</div>
+        </button>`; }).join('')}
+    </section>`;
+  }).join('');
+};
+function gasOpenEntry(id) {
+  const e = entries.find(x => String(x.id) === String(id));
+  if (!e) return;
+  const mpg = calculateMpgForEntry(e);
+  const addr = fullAddress(e);
+  appSheetOpen({
+    title: `${e.brand} · ${e.station}`,
+    html: `<div class="tx-sheet-top"><div class="tx-amt">${financeFmt(e.total)}</div><div class="tx-sub">${financeDayLabel(e.date)}${addr ? ' · ' + escapeHtml(addr) : ''}</div></div>
+      <div class="gas-pills">
+        <span class="mobile-entry-pill">$${Number(e.ppg).toFixed(3)}/gal</span>
+        <span class="mobile-entry-pill">${Number(e.gallons).toFixed(3)} gal</span>
+        ${mpg && Number.isFinite(mpg) ? `<span class="mobile-entry-pill">${mpg.toFixed(1)} mpg</span>` : ''}
+        ${e.odometer ? `<span class="mobile-entry-pill">${Number(e.odometer).toLocaleString()} mi</span>` : ''}
+        ${e.full_tank === false ? '<span class="mobile-entry-pill">Partial fill</span>' : ''}
+      </div>
+      <div class="tx-actions">
+        <button class="small-btn" type="button" onclick="gasEditEntry('${e.id}')">Edit</button>
+        <button class="small-btn danger-btn" type="button" onclick="appSheetClose(true); softDeleteEntry('${e.id}', '${escapeHtml(e.brand)} fill-up')">Delete</button>
+      </div>`
+  });
+}
+function gasEditEntry(id) {
+  const e = entries.find(x => String(x.id) === String(id));
+  if (!e) return;
+  const v = x => escapeHtml(x == null ? '' : String(x));
+  const f = (key, label, attrs = '', val = e[key]) => `<div class="form-group"><label class="form-label" for="ge-${key}">${label}</label><input class="form-input" id="ge-${key}" value="${v(val)}" ${attrs}></div>`;
+  document.getElementById('app-sheet-title').textContent = 'Edit fill-up';
+  document.getElementById('app-sheet-body').innerHTML = `
+    <div class="form-grid-2 gas-edit-grid">
+      ${f('brand', 'Brand', 'list="brand-options"')}
+      ${f('station', 'Station', 'list="station-options"')}
+      ${f('date', 'Date', 'type="date"')}
+      ${f('ppg', 'Price / gallon', 'type="number" step="0.001" inputmode="decimal" oninput="calcTotal(\'ge\')"')}
+      ${f('gallons', 'Gallons', 'type="number" step="0.001" inputmode="decimal" oninput="calcTotal(\'ge\')"')}
+      ${f('total', 'Total ($)', 'type="number" step="0.01" inputmode="decimal"')}
+      ${f('odometer', 'Odometer', 'type="number" step="1" inputmode="numeric"', e.odometer ?? '')}
+      <div class="form-group"><label class="form-label">Tank</label><label class="full-tank-row"><input type="checkbox" id="ge-full-tank" ${e.full_tank === false ? '' : 'checked'}> Full tank</label></div>
+    </div>
+    <details class="addr-details"><summary class="small-btn">Address</summary><div class="addr-grid">
+      ${f('address1', 'Address 1')}${f('city', 'City')}${f('state', 'State', 'maxlength="2"')}${f('zip', 'ZIP')}
+    </div></details>
+    <div class="tx-actions gas-edit-actions">
+      <button class="save-btn" type="button" onclick="gasSaveEdit('${e.id}', this)">Save changes</button>
+      <button class="small-btn" type="button" onclick="gasOpenEntry('${e.id}')">Cancel</button>
+    </div>`;
+}
+async function gasSaveEdit(id, btn) {
+  const edited = readFormEntry('ge', id);
+  if (!edited) { appToast('Fill in brand, station, date, price, gallons and total.', { error: true }); return; }
+  btn.disabled = true;
+  try {
+    await updateEntryInCloud(edited);
+    await loadEntriesFromCloud();
+    appSheetClose();
+    appToast('Fill-up updated');
+  } catch (err) {
+    console.error('Gas update failed:', err);
+    appToast('Could not update the fill-up.', { error: true });
+    btn.disabled = false;
+  }
+}
+
+// ── Repair: transactions whose items were doubled by the old edit bug ─────
+function financeFindDoubled() {
+  const same = (a, b) => (a.name || '') === (b.name || '') && (a.cat || '') === (b.cat || '') && Math.abs(Number(a.amount || 0) - Number(b.amount || 0)) < 0.005;
+  return financeState.transactions.filter(t => {
+    const sp = t.splits || [];
+    if (sp.length < 4 || sp.length % 2) return false; // [Milk, Milk] alone is a real purchase, not a doubled list
+    if (!sp.some(x => x.name)) return false; // only itemized transactions were affected
+    const h = sp.length / 2;
+    for (let i = 0; i < h; i++) if (!same(sp[i], sp[i + h])) return false;
+    return true;
+  });
+}
+function financeCheckDoubled() {
+  const found = financeFindDoubled();
+  const el = document.getElementById('doubled-banner');
+  if (!found.length) { el?.remove(); return; }
+  const html = `<button type="button" class="recap-row repair-row" id="doubled-banner" onclick="financeOpenDoubled()">
+      <span class="recap-row-title">Fix needed</span>
+      <span class="recap-row-text">${found.length} transaction${found.length === 1 ? ' has' : 's have'} every item listed twice</span>
+      <svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`;
+  if (el) el.outerHTML = html;
+  else document.getElementById('finance-recaps')?.insertAdjacentHTML('beforebegin', html);
+}
+function financeOpenDoubled() {
+  const found = financeFindDoubled();
+  appSheetOpen({
+    title: 'Doubled items',
+    html: `<div class="recap-sheet"><p>Editing a transaction from History could save every item twice. These look affected — each one's item list is the same items repeated:</p></div>
+      <div class="merchant-list">${found.map(t => {
+        const half = t.splits.slice(0, t.splits.length / 2);
+        const fixed = half.reduce((a, x) => a + Number(x.amount || 0), 0);
+        return `<div class="list-row"><span class="list-row-label">${escapeHtml(t.store || '—')}<span class="tx-sub" style="display:block;font-weight:400">${financeDayLabel(t.date)} · ${t.splits.length} items → ${half.length}</span></span>
+          <span class="list-row-value">${financeFmt(financeTrueTotal(t))} → <strong>${financeFmt(fixed)}</strong></span></div>`;
+      }).join('')}</div>
+      <div class="tx-actions" style="margin-top:12px"><button class="save-btn" type="button" style="flex:1" onclick="financeFixDoubled(this)">Fix ${found.length} transaction${found.length === 1 ? '' : 's'}</button></div>`
+  });
+}
+async function financeFixDoubled(btn) {
+  const found = financeFindDoubled();
+  if (!found.length) { appSheetClose(); return; }
+  if (!(await appConfirm(`Remove the repeated items from ${found.length} transaction${found.length === 1 ? '' : 's'}?`, { okText: 'Fix' }))) return;
+  btn.disabled = true;
+  let ok = 0;
+  for (const t of found) {
+    const splits = t.splits.slice(0, t.splits.length / 2);
+    const total = parseFloat(splits.reduce((a, x) => a + Number(x.amount || 0), 0).toFixed(2));
+    const { error } = await financeUpdateRow('transactions', t.id, { splits, total }) || {};
+    if (!error) { t.splits = splits; t.total = total; ok++; }
+  }
+  await financePersist();
+  appSheetClose();
+  financeRenderAll();
+  appToast(ok === found.length ? `Fixed ${ok} transaction${ok === 1 ? '' : 's'}` : `Fixed ${ok} of ${found.length}. Try again for the rest.`, { error: ok !== found.length });
+}
+(function () {
+  const _rr = financeRenderRecaps;
+  financeRenderRecaps = function () { const r = _rr.apply(this, arguments); financeCheckDoubled(); return r; };
+})();
 
 </script>
 <!-- ── Drill-down modal (category or merchant) ── -->
