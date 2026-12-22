@@ -2,8 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Finance + Gas Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Budget</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" type="image/png" href="icons/favicon-64.png" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<meta name="theme-color" content="#f9f8f4" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Budget" />
+<script>
+  // Set the theme before first paint so dark mode doesn't flash light on load.
+  (function () {
+    try {
+      var t = localStorage.getItem('app-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
 <link rel="stylesheet" href="styles.css" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -14,60 +32,35 @@
 <div class="app">
   <div class="header">
     <div class="header-left">
-      <div class="logo">
-        <svg viewBox="0 0 24 24"><path d="M17 5H3C1.9 5 1 5.9 1 7v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-7 11H4v-2h6v2zm0-4H4v-2h6v2zm0-4H4V6h6v2zm8 2-2-2V5h-2v3l2 2v7.5c0 .83-.67 1.5-1.5 1.5S13 18.33 13 17.5V13H7v-2h8v3h.5c.83 0 1.5.67 1.5 1.5V18c0 2.21-1.79 4-4 4s-4-1.79-4-4v-1h2v1c0 1.1.9 2 2 2s2-.9 2-2v-3.5L18 10z"/></svg>
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M19 7V5a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h14a2 2 0 0 0 2-2v-3h1v-6h-1V9a2 2 0 0 0-2-2zm-1 6.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 5h12v2H5a1 1 0 0 1 0-2z"/></svg>
       </div>
-      <div>
-        <div class="app-title">Finance + Gas Tracker</div>
-        <div class="app-sub">Finance, gas, and AI insights · private cloud sync login</div>
-      </div>
+      <div class="app-title">Budget</div>
     </div>
-    <div class="top-actions">
-      <span class="sync-pill" id="sync-status">Checking sync…</span>
-      <button class="small-btn hidden" id="settings-header-btn" onclick="switchTab('settings')" style="font-size:12px;padding:5px 10px;">⚙ Settings</button>
-    </div>
+    <span class="sync-pill" id="sync-status">Checking sync…</span>
   </div>
 
-  <!-- Sticky summary bar (hidden until logged in & on Finance tab) -->
+  <!-- Month switcher (Home only) -->
   <div class="sticky-bar hidden" id="sticky-summary-bar">
-    <div class="sticky-bar-left">
-      <div class="sticky-bar-stat">
-        <div class="sticky-bar-label">Spent</div>
-        <div class="sticky-bar-value danger-text" id="sticky-spent">—</div>
-      </div>
-      <div class="sticky-bar-stat">
-        <div class="sticky-bar-label">Budget</div>
-        <div class="sticky-bar-progress">
-          <div class="sticky-bar-track"><div class="sticky-bar-fill" id="sticky-bar-fill" style="width:0%"></div></div>
-          <span class="sticky-bar-pct" id="sticky-bar-pct">—</span>
-        </div>
-      </div>
-      <div class="sticky-bar-stat">
-        <div class="sticky-bar-label">Net saved</div>
-        <div class="sticky-bar-value" id="sticky-saved">—</div>
-      </div>
+    <div class="sticky-month-nav">
+      <button class="sticky-month-btn" type="button" onclick="financeChangeMonth(-1)" aria-label="Previous month">‹</button>
+      <span class="sticky-bar-month" id="sticky-month-label"></span>
+      <button class="sticky-month-btn" type="button" onclick="financeChangeMonth(1)" aria-label="Next month">›</button>
     </div>
     <div class="sticky-bar-right">
-      <div class="sticky-month-nav">
-        <button class="sticky-month-btn" type="button" onclick="financeChangeMonth(-1)" title="Previous month">‹</button>
-        <span class="sticky-bar-month" id="sticky-month-label"></span>
-        <button class="sticky-month-btn" type="button" onclick="financeChangeMonth(1)" title="Next month">›</button>
-        <button class="sticky-month-btn sticky-month-now" type="button" onclick="financeGoNow()" title="This month">·</button>
-      </div>
-      <button class="sticky-disc-toggle" id="sticky-disc-btn"
-        onclick="financeToggleDiscretionary()"
-        title="Toggle: Discretionary / All spending">🎯</button>
+      <button class="chip hidden" id="sticky-now-btn" type="button" onclick="financeGoNow()">This month</button>
+      <button class="chip" id="sticky-disc-btn" type="button" onclick="financeToggleDiscretionary()">Discretionary</button>
     </div>
   </div>
 
   <div id="auth-view" class="auth-card hidden">
     <div class="section-title">Log in</div>
-    <div class="banner info-banner">Log in to save and view only your own gas data across browsers and devices.</div>
-    <div class="form-group" style="margin-bottom:12px;">
+    <div class="banner info-banner">Log in to sync your budget across your devices.</div>
+    <div class="form-group mb-12">
       <label class="form-label">Email</label>
       <input class="form-input" type="email" id="auth-email" placeholder="you@example.com" />
     </div>
-    <div class="form-group" style="margin-bottom:12px;">
+    <div class="form-group mb-12">
       <label class="form-label">Password</label>
       <input class="form-input" type="password" id="auth-password" placeholder="Password" />
     </div>
@@ -79,32 +72,47 @@
   </div>
 
   <div id="app-view" class="hidden">
-    <div class="tabs top-tabs">
-      <button class="tab top-tab active" onclick="switchTab('finance')">Finance</button>
-      <button class="tab top-tab" onclick="switchTab('gas')">Gas</button>
-      <button class="tab top-tab" onclick="switchTab('chat')">AI Chat</button>
-    </div>
-
-    <!-- Settings panel still exists as a top-level panel -->
-    <div id="tab-settings-anchor"></div>
-
 <div id="tab-finance" class="panel top-panel active">
       <div class="finance-shell">
-        <div class="tabs finance-tabs">
-          <button class="tab finance-subtab active" type="button" onclick="financeSwitch('dashboard')">Dashboard</button>
-          <button class="tab finance-subtab" type="button" onclick="financeSwitch('add')">Add</button>
-          <button class="tab finance-subtab" type="button" onclick="financeSwitch('history')">History</button>
-          <button class="tab finance-subtab" type="button" onclick="financeSwitch('budgets')">Budgets</button>
-          <button class="tab finance-subtab" type="button" onclick="financeSwitch('subs')">Subscriptions</button>
-          <button class="tab finance-subtab receipt-scan-tab" type="button" onclick="receiptScanOpen()">Scan Receipt</button>
-        </div>
-
         <div id="finance-dashboard" class="finance-panel active">
-          <div class="filter-card collapsed" id="finance-dashboard-filter-card">
-            <div class="filter-header">
-              <div class="section-title">Dashboard filters</div>
-              <button class="small-btn filter-toggle" id="finance-filter-toggle-btn" type="button" onclick="toggleFinanceDashboardFilters()">Expand filters</button>
+          <!-- Hero: left to spend + pace (rendered by financeRenderDashboard) -->
+          <div id="finance-metrics" class="hero-card"></div>
+
+          <div class="chart-card"><div class="section-title">Smart insights</div><div id="finance-insights"></div></div>
+
+          <details class="dash-section" data-key="categories" open>
+            <summary><span class="section-title">Where it went</span></summary>
+            <div class="category-list" id="finance-category-breakdown"></div>
+          </details>
+
+          <details class="dash-section" data-key="charts" ontoggle="if(this.open) financeRenderCharts()">
+            <summary><span class="section-title">Charts</span></summary>
+            <div class="chart-title-row">
+              <div class="metric-sub">Spending over time</div>
+              <select class="form-select inline-control pill-select" id="finance-chart-time-view" onchange="financeRenderCharts()">
+                <option value="week">Week</option>
+                <option value="month" selected>Month</option>
+                <option value="year">Year</option>
+              </select>
             </div>
+            <div class="chart-wrap"><canvas id="finance-chart-spending"></canvas></div>
+            <div class="metric-sub" style="margin-top:14px;">By category</div>
+            <div class="chart-wrap"><canvas id="finance-chart-category"></canvas></div>
+          </details>
+
+          <details class="dash-section calendar-card" data-key="calendar">
+            <summary><span class="section-title">Calendar</span></summary>
+            <div class="calendar-head">
+              <button class="sticky-month-btn" type="button" onclick="financeChangeCalendarMonth(-1)" aria-label="Previous month">‹</button>
+              <div class="calendar-month-title" id="finance-calendar-month-title"></div>
+              <button class="sticky-month-btn" type="button" onclick="financeChangeCalendarMonth(1)" aria-label="Next month">›</button>
+            </div>
+            <div class="calendar-grid" id="finance-calendar-grid"></div>
+            <div class="calendar-details" id="finance-calendar-details"></div>
+          </details>
+
+          <details class="dash-section" data-key="filters" id="finance-dashboard-filter-card">
+            <summary><span class="section-title">Filters</span><span class="filter-count hidden" id="finance-filter-count"></span></summary>
             <div class="filter-grid finance-filter-grid">
               <div class="form-group">
                 <label class="form-label">Category</label>
@@ -141,38 +149,7 @@
               </div>
               <button class="small-btn" type="button" onclick="financeClearDashboardFilters()">Clear filters</button>
             </div>
-          </div>
-          <!-- Discretionary toggle moved to sticky bar -->
-          <div class="metrics" id="finance-metrics"></div>
-          <div class="chart-grid">
-            <div class="chart-card">
-              <div class="chart-title-row">
-                <div class="section-title">Spending over time</div>
-                <select class="form-select inline-control" id="finance-chart-time-view" onchange="financeRenderCharts()">
-                  <option value="week">Week</option>
-                  <option value="month" selected>Month</option>
-                  <option value="year">Year</option>
-                </select>
-              </div>
-              <div class="chart-wrap"><canvas id="finance-chart-spending"></canvas></div>
-            </div>
-            <div class="chart-card"><div class="section-title">By category</div><div class="chart-wrap"><canvas id="finance-chart-category"></canvas></div></div>
-          </div>
-          <div class="chart-grid">
-            <div class="chart-card"><div class="section-title">Budget progress</div><div id="finance-budget-card"></div></div>
-            <div class="chart-card"><div class="section-title">Smart insights</div><div id="finance-insights"></div></div>
-          </div>
-          <div class="chart-card"><div class="section-title">Category breakdown</div><div class="category-list" id="finance-category-breakdown"></div></div>
-          <div class="chart-card calendar-card">
-            <div class="section-title">Transaction calendar</div>
-            <div class="calendar-head">
-              <button class="small-btn" type="button" onclick="financeChangeCalendarMonth(-1)">Prev</button>
-              <div class="calendar-month-title" id="finance-calendar-month-title"></div>
-              <button class="small-btn" type="button" onclick="financeChangeCalendarMonth(1)">Next</button>
-            </div>
-            <div class="calendar-grid" id="finance-calendar-grid"></div>
-            <div class="calendar-details" id="finance-calendar-details"></div>
-          </div>
+          </details>
         </div>
 
         <div id="finance-add" class="finance-panel">
@@ -190,14 +167,9 @@
                 <div class="form-group">
                   <label class="form-label">Merchant</label>
                   <input class="form-input" id="fin-store" list="finance-store-options" placeholder="Costco, Target, Amazon"
-                    oninput="financePopulateReturnLinks(); financeProgressReveal(); if(financeTxType==='return'){const f=document.getElementById('fin-return-merchant-filter');if(f&&!f.value)f.value=this.value;}">
+                    oninput="financePopulateReturnLinks(); financeProgressReveal(); financeRenderMerchantChips(); if(financeTxType==='return'){const f=document.getElementById('fin-return-merchant-filter');if(f&&!f.value)f.value=this.value;}">
                   <datalist id="finance-store-options"></datalist>
-                  <div class="merchant-sort-row">
-                    <button class="small-btn merchant-sort-btn active" data-sort="recent5" onclick="financeMerchantSortChange('recent5',this)">Recent 5</button>
-                    <button class="small-btn merchant-sort-btn" data-sort="recent10" onclick="financeMerchantSortChange('recent10',this)">Recent 10</button>
-                    <button class="small-btn merchant-sort-btn" data-sort="alpha" onclick="financeMerchantSortChange('alpha',this)">A–Z</button>
-                  </div>
-                  <select class="form-select quick-select" id="fin-store-picker" onchange="financeChooseMerchant(this.value)"><option value="">Select merchant...</option></select>
+                  <div class="merchant-chips" id="fin-merchant-chips"></div>
                 </div>
               </div>
 
@@ -205,11 +177,13 @@
               <div id="finance-return-wrap" class="hidden return-link-card">
                 <div class="section-title small-title">Link return to original purchase</div>
                 <!-- Return type toggle: Return vs Price Match -->
-                <div class="mode-toggle finance-return-type-toggle" style="margin-bottom:12px;">
+                <div class="mode-toggle finance-return-type-toggle mb-12">
                   <button class="mode-btn active" id="fin-return-type-return" type="button" onclick="financeSetReturnSubType('return')">Return</button>
                   <button class="mode-btn" id="fin-return-type-pricematch" type="button" onclick="financeSetReturnSubType('price_match')" style="min-width:110px;">💲 Price Match</button>
                 </div>
                 <div id="fin-pricematch-note" class="hidden" style="font-size:12px;color:var(--muted);margin-bottom:8px;padding:8px 10px;background:var(--surface2);border-radius:8px;">💲 Price Match: item kept but price was reduced. Enter the refund amount you received (tax included).</div>
+                <div id="fin-return-linked" class="return-linked hidden"></div>
+                <div id="fin-return-finder">
                 <div class="form-row three finance-return-filters">
                   <div class="form-group"><label class="form-label">Filter by merchant</label><input class="form-input" id="fin-return-merchant-filter" list="finance-store-options" placeholder="Auto uses merchant above" oninput="financePopulateReturnLinks()"></div>
                   <div class="form-group"><label class="form-label">Month</label><input class="form-input" type="month" id="fin-return-month-filter" onchange="financePopulateReturnLinks()"></div>
@@ -222,8 +196,9 @@
                 <button class="small-btn" type="button" id="fin-return-show-all" data-show-all="false"
                   onclick="this.dataset.showAll=this.dataset.showAll==='true'?'false':'true'; financePopulateReturnLinks()"
                   style="margin-top:4px;font-size:12px;">Show all time</button>
+                </div>
                 <div id="fin-return-item-wrap" class="hidden">
-                  <div class="section-title small-title" style="margin-top:10px;">Select items you're returning</div>
+                  <div class="section-title small-title mt-10">Select items you're returning</div>
                   <div class="return-items-note">Check each item. Adjust if store refunded differently. Tax shown as included.</div>
                   <div id="fin-return-item-list"></div>
                   <div class="return-items-total" id="return-items-total-row"></div>
@@ -238,8 +213,13 @@
 
               <!-- Step 2: Amount + Payment (revealed after merchant) -->
               <div id="fin-step-amount" class="form-reveal hidden">
+                <div class="seg-toggle" role="group" aria-label="Entry mode">
+                  <button class="seg-btn active" id="fin-entry-items" type="button" onclick="financeSetEntryMode('items')">Itemize</button>
+                  <button class="seg-btn" id="fin-entry-total" type="button" onclick="financeSetEntryMode('total')">Just a total</button>
+                </div>
+                <input type="checkbox" id="fin-items-toggle" checked hidden />
                 <div class="form-row">
-                  <div class="form-group"><label class="form-label">Total amount</label><input class="form-input" type="number" step="0.01" id="fin-total" oninput="financeUpdateTally(); financeProgressReveal()" placeholder="0.00"></div>
+                  <div class="form-group" id="fin-total-group"><label class="form-label">Total amount</label><input class="form-input" type="number" step="0.01" inputmode="decimal" id="fin-total" oninput="financeUpdateTally(); financeProgressReveal()" placeholder="0.00"></div>
                   <div class="form-group"><label class="form-label">Payment method</label><select class="form-select" id="fin-payment"><option value="credit">Credit Card</option><option value="debit">Debit Card</option><option value="cash">Cash</option><option value="other">Other</option></select></div>
                 </div>
               </div>
@@ -247,37 +227,36 @@
               <!-- Step 3: Category (revealed after amount) -->
               <div id="fin-step-category" class="form-reveal hidden">
                 <div class="section-title small-title">Category</div>
-                <div class="mode-toggle finance-category-toggle"><button class="mode-btn" id="fin-split-quick-btn" type="button" onclick="financeSetSplitMode('quick')">One category</button><button class="mode-btn active" id="fin-split-split-btn" type="button" onclick="financeSetSplitMode('split')">Split categories</button></div>
-                <div id="finance-split-quick" class="form-row hidden"><div class="form-group"><label class="form-label">Category</label><select class="form-select" id="fin-cat-quick" onchange="financeProgressReveal()"></select></div></div>
-                <div id="finance-split-detail"><div class="split-tally"><span>Allocated: <strong id="fin-tally-alloc">$0.00</strong></span><span id="fin-tally-rem">Remaining: $0.00</span></div><div class="split-lines" id="fin-split-lines"></div><button class="small-btn full" type="button" onclick="financeAddSplitLine()">+ Add category line</button></div>
+                <div class="seg-toggle"><button class="seg-btn active" id="fin-split-quick-btn" type="button" onclick="financeSetSplitMode('quick')">One category</button><button class="seg-btn" id="fin-split-split-btn" type="button" onclick="financeSetSplitMode('split')">Split</button></div>
+                <div id="finance-split-quick" class="form-row"><div class="form-group"><label class="form-label">Category</label><select class="form-select" id="fin-cat-quick" onchange="financeProgressReveal()"></select></div></div>
+                <div id="finance-split-detail" class="hidden"><div class="split-tally"><span>Allocated: <strong id="fin-tally-alloc">$0.00</strong></span><span id="fin-tally-rem">Remaining: $0.00</span></div><div class="split-lines" id="fin-split-lines"></div><button class="small-btn full" type="button" onclick="financeAddSplitLine()">+ Add category line</button></div>
               </div>
 
               <!-- Step 4: Optional extras (revealed after category) -->
               <div id="fin-step-extras" class="form-reveal hidden">
-                <!-- Items toggle — default ON -->
-                <div class="items-toggle-row">
-                  <span class="form-label" style="margin:0;">Items</span>
-                  <label class="items-toggle-label">
-                    <input type="checkbox" id="fin-items-toggle" checked onchange="financeToggleItemize(this.checked)" />
-                    <span>Add individual items</span>
-                  </label>
-                </div>
                 <div id="fin-items-section">
-                  <div class="items-section-note">Items auto-sum the total. T = taxable · NT = not taxable.</div>
-                  <div class="fin-items-table-head"><span>Item</span><span>Price</span><span>Category</span><span>Tax</span><span></span></div>
+                  <div class="items-head">
+                    <span class="section-title small-title">Items</span>
+                    <label class="items-default-cat">
+                      <span>New items go in</span>
+                      <select class="form-select pill-select" id="fin-item-default-cat" onchange="financeItemDefaultCatChanged(this.value)"></select>
+                    </label>
+                  </div>
+                  <div class="items-col-head"><span>Item</span><span>Price</span><span></span></div>
                   <div id="fin-item-lines"></div>
                   <div class="fin-items-footer">
-                    <button class="small-btn" type="button" onclick="financeAddItemLine()">+ Add item</button>
                     <div class="fin-tax-row" style="display:none;">
-                      <label class="form-label" style="margin:0;white-space:nowrap;">Tax amount</label>
-                      <input class="form-input fin-tax-input" type="number" step="0.01" min="0" id="fin-items-tax" placeholder="0.00" oninput="financeItemsAutoSum()" />
+                      <label class="form-label" for="fin-items-tax">Tax</label>
+                      <input class="form-input fin-tax-input" type="number" step="0.01" inputmode="decimal" min="0" inputmode="decimal" id="fin-items-tax" placeholder="0.00" oninput="financeItemsAutoSum()" />
                       <span class="metric-sub" id="fin-tax-note">distributed to taxable items</span>
                     </div>
                     <div class="fin-tip-row" id="fin-tip-row" style="display:none;">
-                      <label class="form-label" style="margin:0;white-space:nowrap;">Tip amount</label>
-                      <input class="form-input fin-tax-input" type="number" step="0.01" min="0" id="fin-items-tip" placeholder="0.00" oninput="financeItemsAutoSum()" />
+                      <label class="form-label" for="fin-items-tip">Tip</label>
+                      <input class="form-input fin-tax-input" type="number" step="0.01" inputmode="decimal" min="0" inputmode="decimal" id="fin-items-tip" placeholder="0.00" oninput="financeItemsAutoSum()" />
                     </div>
+                    <div class="items-total-row"><span id="fin-items-count">0 items</span><strong id="fin-items-total">$0.00</strong></div>
                   </div>
+                  <div class="items-section-note">A new row appears as you type. Enter jumps to the next field. Tap the category or T/NT on a row to change it.</div>
                 </div>
                 <!-- Tap-to-add optional fields -->
                 <div class="tap-to-add-row">
@@ -305,7 +284,7 @@
               <div class="form-row three">
                 <div class="form-group"><label class="form-label">Date</label><input class="form-input" type="date" id="fin-income-date"></div>
                 <div class="form-group"><label class="form-label">Source</label><input class="form-input" id="fin-income-source" placeholder="Paycheck, freelance..."></div>
-                <div class="form-group"><label class="form-label">Amount</label><input class="form-input" type="number" step="0.01" id="fin-income-amount" placeholder="0.00"></div>
+                <div class="form-group"><label class="form-label">Amount</label><input class="form-input" type="number" step="0.01" inputmode="decimal" id="fin-income-amount" placeholder="0.00"></div>
               </div>
               <div class="form-row"><div class="form-group"><label class="form-label">Type</label><select class="form-select" id="fin-income-type"><option value="salary">Salary / Wages</option><option value="freelance">Freelance</option><option value="investment">Investment</option><option value="gift">Gift / Transfer</option><option value="other">Other</option></select></div><div class="form-group"><label class="form-label">Notes</label><input class="form-input" id="fin-income-notes"></div></div>
               <div class="btn-row"><button class="save-btn" type="button" onclick="financeSaveIncome()">Save income</button><span class="save-msg" id="fin-income-msg"></span></div>
@@ -319,7 +298,7 @@
 
         <div id="finance-history" class="finance-panel">
           <div class="filter-card history-filter-card collapsed" id="finance-history-filter-card">
-            <div class="filter-header" style="margin-bottom:12px;">
+            <div class="filter-header mb-12">
               <div class="section-title">Finance history filters</div>
               <button class="small-btn filter-toggle" id="finance-history-filter-toggle-btn" type="button" onclick="financeToggleHistoryFilters()">Expand filters</button>
             </div>
@@ -353,7 +332,7 @@
             <div class="filter-header" style="flex-wrap:wrap;gap:10px;">
               <div>
                 <div class="section-title">Smart budget recommendation</div>
-                <div class="metric-sub" style="margin-top:2px;">Analyzes your spending history and suggests category budgets</div>
+                <div class="metric-sub mt-2">Analyzes your spending history and suggests category budgets</div>
               </div>
               <button class="save-btn" type="button" onclick="financeGenerateBudgetRec()" style="white-space:nowrap;">✦ Analyze</button>
             </div>
@@ -388,7 +367,7 @@
 
         <div id="finance-subs" class="finance-panel">
           <div class="sub-total-bar"><div><div class="metric-label">Monthly recurring total</div><div class="big-money" id="finance-sub-monthly">$0.00</div></div><div><div class="metric-label">Annual cost</div><div class="metric-value" id="finance-sub-annual">$0.00</div></div></div>
-          <div class="form-card"><div class="section-title" id="finance-sub-form-title">Add subscription</div><div class="form-row three"><div class="form-group span-2"><label class="form-label">Service name</label><input class="form-input" id="fin-sub-name"></div><div class="form-group"><label class="form-label">Amount</label><input class="form-input" type="number" step="0.01" id="fin-sub-amount"></div></div><div class="form-row three"><div class="form-group"><label class="form-label">Billing cycle</label><select class="form-select" id="fin-sub-cycle"><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="quarterly">Quarterly</option><option value="weekly">Weekly</option></select></div><div class="form-group"><label class="form-label">Category</label><select class="form-select" id="fin-sub-cat"></select></div><div class="form-group"><label class="form-label">Next billing</label><input class="form-input" type="date" id="fin-sub-next"></div></div><div class="btn-row"><button class="save-btn" type="button" id="finance-sub-save-btn" onclick="financeSaveSubscription()">Add subscription</button><button class="small-btn hidden" type="button" id="finance-sub-cancel-btn" onclick="financeCancelSubEdit()">Cancel</button><span class="save-msg" id="finance-sub-msg"></span></div></div>
+          <div class="form-card"><div class="section-title" id="finance-sub-form-title">Add subscription</div><div class="form-row three"><div class="form-group span-2"><label class="form-label">Service name</label><input class="form-input" id="fin-sub-name"></div><div class="form-group"><label class="form-label">Amount</label><input class="form-input" type="number" step="0.01" inputmode="decimal" id="fin-sub-amount"></div></div><div class="form-row three"><div class="form-group"><label class="form-label">Billing cycle</label><select class="form-select" id="fin-sub-cycle"><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="quarterly">Quarterly</option><option value="weekly">Weekly</option></select></div><div class="form-group"><label class="form-label">Category</label><select class="form-select" id="fin-sub-cat"></select></div><div class="form-group"><label class="form-label">Next billing</label><input class="form-input" type="date" id="fin-sub-next"></div></div><div class="btn-row"><button class="save-btn" type="button" id="finance-sub-save-btn" onclick="financeSaveSubscription()">Add subscription</button><button class="small-btn hidden" type="button" id="finance-sub-cancel-btn" onclick="financeCancelSubEdit()">Cancel</button><span class="save-msg" id="finance-sub-msg"></span></div></div>
           <div class="sub-grid" id="finance-sub-grid"></div><div id="finance-sub-creep"></div>
         </div>
 
@@ -567,7 +546,7 @@
     </div>
 <div id="gas-log" class="gas-panel">
       <div class="form-card">
-        <div class="section-title" style="margin-bottom:14px;">Fill-up details</div>
+        <div class="section-title mb-14">Fill-up details</div>
         <datalist id="brand-options"></datalist>
         <datalist id="station-options"></datalist>
 
@@ -603,7 +582,7 @@
           </div>
           <div class="form-group">
             <label class="form-label">Total ($)</label>
-            <input class="form-input" type="number" step="0.01" id="f-total" placeholder="43.74" />
+            <input class="form-input" type="number" step="0.01" inputmode="decimal" id="f-total" placeholder="43.74" />
           </div>
           <div class="form-group">
             <label class="form-label">Odometer</label>
@@ -637,12 +616,12 @@
           <button class="save-btn" onclick="addEntry()">Save fill-up</button>
           <button class="small-btn" type="button" onclick="resetAddDetails()">Reset details</button>
         </div>
-        <div class="btn-row" style="margin-top:10px;"><span class="save-msg" id="save-msg"></span></div>
+        <div class="btn-row mt-10"><span class="save-msg" id="save-msg"></span></div>
       </div>
     </div>
 <div id="gas-history" class="gas-panel">
       <div class="filter-card history-filter-card collapsed" id="history-filter-card">
-        <div class="filter-header" style="margin-bottom:12px;">
+        <div class="filter-header mb-12">
           <div class="section-title">History filters</div>
           <button class="small-btn filter-toggle" id="history-filter-toggle-btn" type="button" onclick="toggleHistoryFilters()">Expand filters</button>
         </div>
@@ -708,7 +687,7 @@
 
     <!-- ── App Preferences ── -->
     <div class="chart-card">
-      <div class="section-title" style="margin-bottom:14px;">App preferences</div>
+      <div class="section-title mb-14">App preferences</div>
       <div class="settings-row">
         <div>
           <div class="settings-row-label">Theme</div>
@@ -719,7 +698,7 @@
           <span class="theme-icon-dark">🌙 Dark</span>
         </button>
       </div>
-      <div class="settings-row" style="margin-top:12px;">
+      <div class="settings-row mt-12">
         <div>
           <div class="settings-row-label">Account</div>
           <div class="settings-row-sub" id="settings-account-email">—</div>
@@ -741,7 +720,7 @@
 
     <!-- ── Finance Defaults ── -->
     <div class="chart-card">
-      <div class="section-title" style="margin-bottom:14px;">Finance defaults</div>
+      <div class="section-title mb-14">Finance defaults</div>
       <div class="form-row">
         <div class="form-group">
           <label class="form-label">Monthly spending limit</label>
@@ -765,8 +744,8 @@
 
     <!-- ── Finance Merchants ── -->
     <div class="chart-card">
-      <div class="section-title" style="margin-bottom:4px;">Finance merchants</div>
-      <div class="metric-sub" style="margin-bottom:14px;">Rename a merchant across all of its transactions at once.</div>
+      <div class="section-title mb-4">Finance merchants</div>
+      <div class="metric-sub mb-14">Rename a merchant across all of its transactions at once.</div>
       <div class="merchant-manager-controls">
         <div class="form-group" style="flex:1;min-width:160px;">
           <label class="form-label">Select merchant</label>
@@ -779,14 +758,14 @@
           <div class="metric-sub" id="merchant-tx-count" style="padding-top:8px;font-weight:600;"></div>
         </div>
       </div>
-      <div id="merchant-edit-wrap" class="hidden" style="margin-top:10px;">
+      <div id="merchant-edit-wrap" class="hidden mt-10">
         <div class="merchant-manager-controls">
           <div class="form-group" style="flex:1;">
             <label class="form-label">New merchant name</label>
             <input class="form-input" id="merchant-new-name" placeholder="Enter new name" />
           </div>
         </div>
-        <div class="btn-row" style="margin-top:10px;">
+        <div class="btn-row mt-10">
           <button class="save-btn" type="button" onclick="merchantRenameAll()">Rename all transactions</button>
           <button class="small-btn" type="button" onclick="merchantClearEdit()">Cancel</button>
           <span class="save-msg" id="merchant-save-msg"></span>
@@ -796,8 +775,8 @@
 
     <!-- ── Gas Station Editor ── -->
     <div class="chart-card">
-      <div class="section-title" style="margin-bottom:4px;">Gas stations</div>
-      <div class="metric-sub" style="margin-bottom:14px;">Edit the brand, name, and address for any station you've logged.</div>
+      <div class="section-title mb-4">Gas stations</div>
+      <div class="metric-sub mb-14">Edit the brand, name, and address for any station you've logged.</div>
       <div class="station-edit-grid">
         <div class="form-group">
           <label class="form-label">Select station</label>
@@ -828,7 +807,7 @@
           <input class="form-input" id="settings-edit-zip" placeholder="07601" />
         </div>
       </div>
-      <div class="btn-row" style="margin-top:12px;">
+      <div class="btn-row mt-12">
         <button class="save-btn" type="button" onclick="settingsSaveStation()">Save station</button>
         <span class="save-msg" id="settings-station-msg"></span>
       </div>
@@ -836,15 +815,49 @@
 
     <!-- ── Export ── -->
     <div class="chart-card">
-      <div class="section-title" style="margin-bottom:14px;">Export data</div>
+      <div class="section-title mb-14">Export data</div>
       <div class="btn-row">
         <button class="small-btn" type="button" onclick="financeExportCSV()">Export finance CSV</button>
         <button class="small-btn" type="button" onclick="settingsExportGasCSV()">Export gas CSV</button>
       </div>
     </div>
 
+
   </div>
-</div>
+</div><!-- /tab-settings -->
+
+    <!-- Bottom navigation -->
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Main">
+      <button class="nav-btn active" data-nav="home" type="button" onclick="navGo('home')">
+        <svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+      <button class="nav-btn" data-nav="history" type="button" onclick="navGo('history')">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>History</span></button>
+      <button class="nav-fab" id="nav-fab" type="button" onclick="navToggleSheet('add')" aria-label="Add" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="nav-btn" data-nav="budgets" type="button" onclick="navGo('budgets')">
+        <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg><span>Budgets</span></button>
+      <button class="nav-btn" data-nav="more" type="button" onclick="navToggleSheet('more')" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></button>
+    </nav>
+
+    <div class="sheet-backdrop hidden" id="sheet-backdrop" onclick="navCloseSheets()"></div>
+    <div class="sheet hidden" id="sheet-add" role="dialog" aria-label="Add">
+      <div class="sheet-grid">
+        <button type="button" class="sheet-tile" onclick="navGo('add-expense')"><span class="sheet-ico">🧾</span><span>Expense</span></button>
+        <button type="button" class="sheet-tile" onclick="navGo('scan')"><span class="sheet-ico">📷</span><span>Scan receipt</span></button>
+        <button type="button" class="sheet-tile" onclick="navGo('add-return')"><span class="sheet-ico">↩️</span><span>Return / price match</span></button>
+        <button type="button" class="sheet-tile" onclick="navGo('add-income')"><span class="sheet-ico">💵</span><span>Income</span></button>
+      </div>
+    </div>
+    <div class="sheet hidden" id="sheet-more" role="dialog" aria-label="More">
+      <button type="button" class="sheet-row" data-nav="subs" onclick="navGo('subs')"><span class="sheet-ico">🔁</span>Subscriptions</button>
+      <button type="button" class="sheet-row" data-nav="gas" onclick="navGo('gas')"><span class="sheet-ico">⛽</span>Gas</button>
+      <button type="button" class="sheet-row" data-nav="chat" onclick="navGo('chat')"><span class="sheet-ico">💬</span>AI chat</button>
+      <button type="button" class="sheet-row" data-nav="settings" onclick="navGo('settings')"><span class="sheet-ico">⚙️</span>Settings</button>
+    </div>
+
+  </div><!-- /app-view -->
+</div><!-- /app -->
 
 <script>
 const STORAGE_KEY = 'gas-tracker-entries-v5';
@@ -1432,7 +1445,7 @@ async function saveStationInfoEdit() {
 
   const matching = entries.filter(e => e.station === oldStation);
   if (!matching.length) { showStationEditMsg('No matching entries found.', true); return; }
-  if (!confirm('Update ' + matching.length + ' previous gas entr' + (matching.length === 1 ? 'y' : 'ies') + ' for ' + oldStation + '?')) return;
+  if (!(await appConfirm('Update ' + matching.length + ' previous gas entr' + (matching.length === 1 ? 'y' : 'ies') + ' for ' + oldStation + '?', { okText: 'Update' }))) return;
 
   try {
     await updateEntriesStationInfoInCloud(matching.map(e => e.id), stationInfo);
@@ -1630,13 +1643,13 @@ function editRow(e) {
       <td><input class="table-input" id="e-station" list="station-options" value="${escapeHtml(e.station)}"></td>
       <td><input class="table-input" id="e-ppg" type="number" step="0.001" value="${e.ppg}" oninput="calcTotal('e')"></td>
       <td><input class="table-input" id="e-gallons" type="number" step="0.001" value="${e.gallons}" oninput="calcTotal('e')"></td>
-      <td><input class="table-input" id="e-total" type="number" step="0.01" value="${e.total}"></td>
+      <td><input class="table-input" id="e-total" type="number" step="0.01" inputmode="decimal" value="${e.total}"></td>
       <td><input class="table-input" id="e-odometer" type="number" step="1" value="${e.odometer ?? ''}"><label style="display:block;margin-top:4px;font-size:11px;"><input id="e-full-tank" type="checkbox" ${e.full_tank ? 'checked' : ''}> Full</label></td>
       <td>${formatMpg(calculateMpgForEntry(e))}</td>
       <td>
-        <input class="table-input" id="e-address1" value="${escapeHtml(e.address1)}" placeholder="Address 1" style="margin-bottom:4px;">
-        <input class="table-input" id="e-city" value="${escapeHtml(e.city)}" placeholder="City" style="margin-bottom:4px;">
-        <input class="table-input" id="e-state" value="${escapeHtml(e.state)}" placeholder="State" maxlength="2" style="margin-bottom:4px;">
+        <input class="table-input mb-4" id="e-address1" value="${escapeHtml(e.address1)}" placeholder="Address 1">
+        <input class="table-input mb-4" id="e-city" value="${escapeHtml(e.city)}" placeholder="City">
+        <input class="table-input mb-4" id="e-state" value="${escapeHtml(e.state)}" placeholder="State" maxlength="2">
         <input class="table-input" id="e-zip" value="${escapeHtml(e.zip)}" placeholder="ZIP">
       </td>
       <td><div class="table-actions"><button class="icon-btn" onclick="saveEdit('${e.id}')">Save</button><button class="icon-btn" onclick="cancelEdit()">Cancel</button></div></td>
@@ -2546,12 +2559,6 @@ function financeToggleDiscretionary() {
 }
 function financeSetDiscretionary(discretionary) {
   financeDiscretionaryMode = discretionary;
-  // Update sticky bar toggle emoji: 🎯 = discretionary, 💰 = all spending
-  const btn = document.getElementById('sticky-disc-btn');
-  if (btn) {
-    btn.textContent = discretionary ? '🎯' : '💰';
-    btn.title = discretionary ? 'Showing: Discretionary — tap for All spending' : 'Showing: All spending — tap for Discretionary';
-  }
   financeRenderDashboard();
   updateStickyBar();
 }
@@ -2616,15 +2623,17 @@ function financeSortedCats() {
 function financeInitUI(){
   const sorted = financeSortedCats();
   const opts = sorted.map(c => `<option value="${c.id}">${c.emoji} ${escapeHtml(c.label)}</option>`).join('');
-  ['fin-cat-quick','fin-sub-cat'].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = opts; });
+  ['fin-cat-quick','fin-sub-cat'].forEach(id => { const el = document.getElementById(id); if(el){ const cur = el.value; el.innerHTML = opts; if(cur) el.value = cur; } });
   const hist = document.getElementById('fin-history-cat'); if(hist) hist.innerHTML = '<option value="">All categories</option>' + opts;
   ['fin-date','fin-income-date','fin-sub-next'].forEach(id => { const el = document.getElementById(id); if(el && !el.value) el.value = dateForInput(financeDateToday()); });
-  // Default: split mode + items on
-  financeSetSplitMode('split');
-  const itemToggle = document.getElementById('fin-items-toggle');
-  if (itemToggle && !itemToggle.checked) { itemToggle.checked = true; }
-  const totalEl = document.getElementById('fin-total');
-  if (totalEl && !totalEl.readOnly) { totalEl.readOnly = true; totalEl.style.opacity = '0.6'; totalEl.title = 'Auto-calculated from items'; }
+  // Defaults (first run only, so a re-render never undoes what you picked):
+  // itemized entry, and "one category" when you switch to Just a total.
+  if (!financeInitUI._defaultsApplied) {
+    financeInitUI._defaultsApplied = true;
+    financeSetSplitMode('quick');
+    financeToggleItemize(true);
+  }
+  financeRenderItemDefaultCat();
   financeRenderStoreOptions();
   financeRenderDashboardFilterOptions();
 }
@@ -2635,36 +2644,27 @@ function financeMerchantOptions(){
     ...(Array.isArray(entries) ? entries.map(e=>e.brand).filter(Boolean) : [])
   ].filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b)));
 }
-let _merchantSortMode = 'recent5';
-function financeMerchantSortChange(mode, btn) {
-  _merchantSortMode = mode;
-  document.querySelectorAll('.merchant-sort-btn').forEach(b => b.classList.toggle('active', b === btn));
-  financeRenderStoreOptions();
+function financeRecentMerchants(limit=8){
+  const seen = new Set(), recent = [];
+  [...financeState.transactions].filter(t=>!t.is_return)
+    .sort((a,b)=>String(b.date).localeCompare(String(a.date)) || String(b.created_at||'').localeCompare(String(a.created_at||'')))
+    .forEach(t => { if(t.store && !seen.has(t.store)){ seen.add(t.store); recent.push(t.store); } });
+  return recent.slice(0, limit);
+}
+function financeRenderMerchantChips(){
+  const wrap = document.getElementById('fin-merchant-chips');
+  if(!wrap) return;
+  const current = (document.getElementById('fin-store')?.value || '').trim().toLowerCase();
+  wrap.innerHTML = financeRecentMerchants(8).map(m =>
+    `<button type="button" class="chip${m.toLowerCase()===current?' active':''}" data-merchant="${escapeHtml(m)}" onclick="financeChooseMerchant(this.dataset.merchant)">${escapeHtml(m)}</button>`
+  ).join('');
 }
 function financeRenderStoreOptions(){
-  // All stores alphabetically for datalist
+  // All stores alphabetically for the type-ahead list
   const allStores = financeMerchantOptions();
   const dl = document.getElementById('finance-store-options');
   if(dl) dl.innerHTML = allStores.map(s=>`<option value="${escapeHtml(s)}"></option>`).join('');
-  // Picker sorted by mode
-  const picker = document.getElementById('fin-store-picker');
-  if(picker){
-    const current = picker.value;
-    let pickerStores = [];
-    if (_merchantSortMode === 'recent5' || _merchantSortMode === 'recent10') {
-      const limit = _merchantSortMode === 'recent5' ? 5 : 10;
-      // Most recently used merchants (by last transaction date)
-      const seen = new Set(), recent = [];
-      [...financeState.transactions].sort((a,b)=>String(b.date).localeCompare(String(a.date))).forEach(t => {
-        if(t.store && !seen.has(t.store)){ seen.add(t.store); recent.push(t.store); }
-      });
-      pickerStores = recent.slice(0, limit);
-    } else {
-      pickerStores = [...allStores];
-    }
-    picker.innerHTML = '<option value="">Select merchant...</option>' + pickerStores.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-    picker.value = pickerStores.includes(current) ? current : '';
-  }
+  financeRenderMerchantChips();
   const histMerchant = document.getElementById('fin-history-merchant');
   if(histMerchant){ const current = histMerchant.value; histMerchant.innerHTML = '<option value="">All merchants</option>' + allStores.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join(''); histMerchant.value = allStores.includes(current) ? current : ''; }
   const returnCat = document.getElementById('fin-return-cat-filter');
@@ -2688,13 +2688,14 @@ function financeProgressReveal() {
   const showAmount = merchant.length > 0 || isReturn;
   document.getElementById('fin-step-amount')?.classList.toggle('hidden', !showAmount);
 
-  // Step 3: category — skip entirely for return flow (category comes from the items)
-  const showCat = !isReturn && showAmount && (isItemized || total > 0);
+  // Step 3: category — only for "Just a total" entries. Itemized entries carry
+  // a category per item, so the category step would be ignored anyway.
+  const showCat = !isReturn && showAmount && !isItemized && total > 0;
   document.getElementById('fin-step-category')?.classList.toggle('hidden', !showCat);
 
-  // Step 4: extras — skip for return flow
+  // Step 4: extras (items + note) — itemized shows right after merchant
   const catReady = financeSplitMode === 'split' || cat !== '';
-  const showExtras = !isReturn && showCat && catReady;
+  const showExtras = !isReturn && showAmount && (isItemized || (showCat && catReady));
   document.getElementById('fin-step-extras')?.classList.toggle('hidden', !showExtras);
 
   // Save button — shown for:
@@ -2706,7 +2707,7 @@ function financeProgressReveal() {
 
   // Subcategory tap button — only in quick mode for normal expense
   const subcatBtn = document.getElementById('tap-add-subcat');
-  if (subcatBtn) subcatBtn.classList.toggle('hidden', financeSplitMode !== 'quick' || !showExtras);
+  if (subcatBtn) subcatBtn.classList.toggle('hidden', isItemized || financeSplitMode !== 'quick' || !showExtras);
 
   financeUpdateTipVisibility();
 }
@@ -2723,18 +2724,6 @@ function financeShowTapField(field) {
   }
 }
 
-function financeEditQtyChanged(input) {
-  const row = input.closest('.edit-item-inline');
-  if (!row) return;
-  const qtyEl  = row.querySelector('[data-role="item-qty"]');
-  const unitEl = row.querySelector('[data-role="item-unit-price"]');
-  const totEl  = row.querySelector('[data-role="item-amt"]');
-  if (!qtyEl || !unitEl || !totEl) return;
-  const qty  = Math.max(1, parseInt(qtyEl.value) || 1);
-  const unit = parseFloat(unitEl.value) || 0;
-  totEl.value = parseFloat((qty * unit).toFixed(2));
-  financeEditStickyUpdate();
-}
 
 function financeChooseMerchant(value) {
   if(!value) return;
@@ -2745,19 +2734,19 @@ function financeChooseMerchant(value) {
   if (retFilter && financeTxType === 'return') retFilter.value = value;
   financePopulateReturnLinks();
   financeProgressReveal();
+  financeRenderMerchantChips();
+  // Jump straight to the first item so you can start typing
+  if (financeTxType !== 'return' && document.getElementById('fin-items-toggle')?.checked) {
+    financeEnsureBlankItem();
+    const first = Array.from(document.querySelectorAll('#fin-item-lines .fin-item-line')).find(financeItemLineIsBlank);
+    first?.querySelector('[data-role="item-name"]')?.focus({ preventScroll: true });
+  }
 }
 function financeRenderDashboardFilterOptions(){
   const catEl = document.getElementById('fin-filter-category');
   const merchantEl = document.getElementById('fin-filter-merchant');
   if(catEl){ const current = catEl.value; catEl.innerHTML = '<option value="">All categories</option>' + FINANCE_CATS.map(c=>`<option value="${c.id}">${c.emoji} ${escapeHtml(c.label)}</option>`).join(''); catEl.value = current; }
   if(merchantEl){ const current = merchantEl.value; const stores = financeMerchantOptions(); merchantEl.innerHTML = '<option value="">All merchants</option>' + stores.map(store=>`<option value="${escapeHtml(store)}">${escapeHtml(store)}</option>`).join(''); merchantEl.value = stores.includes(current) ? current : ''; }
-}
-function toggleFinanceDashboardFilters(){
-  const card = document.getElementById('finance-dashboard-filter-card');
-  const btn = document.getElementById('finance-filter-toggle-btn');
-  if(!card || !btn) return;
-  const collapsed = card.classList.toggle('collapsed');
-  btn.textContent = collapsed ? 'Expand filters' : 'Hide filters';
 }
 function financeClearDashboardFilters(){
   ['fin-filter-category','fin-filter-merchant','fin-filter-payment','fin-filter-type','fin-filter-month-start','fin-filter-month-end'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
@@ -2906,7 +2895,7 @@ function financeReturnItemsChanged() {
       }).join('') +
       `<div class="pm-refund-row" id="pm-refund-row" style="display:none;margin-top:10px;">
         <label class="form-label">Refund amount received (tax included)</label>
-        <input class="form-input" type="number" step="0.01" min="0" id="pm-refund-input"
+        <input class="form-input" type="number" step="0.01" inputmode="decimal" min="0" id="pm-refund-input"
           placeholder="0.00" oninput="financePriceMatchRefundChanged()" style="max-width:160px;" />
         <span class="metric-sub" id="pm-refund-note" style="margin-left:8px;"></span>
       </div>`;
@@ -2935,7 +2924,7 @@ function financeReturnItemsChanged() {
         <span class="return-item-cat" style="color:${cat.color}">${cat.emoji}</span>
         <span class="return-item-price">${financeFmt(s.amount)} ${taxNote}</span>
         ${qtySelector}
-        <input class="form-input return-item-adj" type="number" step="0.01" min="0"
+        <input class="form-input return-item-adj" type="number" step="0.01" inputmode="decimal" min="0"
           placeholder="${Number(s.amount).toFixed(2)}"
           title="Adjust refund amount if store gives different amount"
           oninput="financeReturnItemsSum()" style="display:none;width:80px;" />
@@ -3015,7 +3004,7 @@ function financeReturnItemsSum() {
   financeProgressReveal();
 }
 function financeSetSplitMode(mode){ financeSplitMode = mode; document.getElementById('fin-split-quick-btn')?.classList.toggle('active', mode==='quick'); document.getElementById('fin-split-split-btn')?.classList.toggle('active', mode==='split'); document.getElementById('finance-split-quick')?.classList.toggle('hidden', mode!=='quick'); document.getElementById('finance-split-detail')?.classList.toggle('hidden', mode!=='split'); if(mode==='split' && !document.getElementById('fin-split-lines')?.children.length){ financeAddSplitLine(); financeAddSplitLine(); } financeProgressReveal(); }
-function financeAddSplitLine(){ const wrap = document.getElementById('fin-split-lines'); if(!wrap) return; const opts = FINANCE_CATS.map(c=>`<option value="${c.id}">${c.emoji} ${escapeHtml(c.label)}</option>`).join(''); const div = document.createElement('div'); div.className = 'split-line'; div.innerHTML = `<select class="form-select" data-role="cat" onchange="financeUpdateTally()">${opts}</select><input class="form-input" type="number" step="0.01" data-role="amt" oninput="financeUpdateTally()" placeholder="0.00"><button class="small-btn" type="button" onclick="this.closest('.split-line').remove(); financeUpdateTally();">×</button>`; wrap.appendChild(div); financeUpdateTally(); }
+function financeAddSplitLine(){ const wrap = document.getElementById('fin-split-lines'); if(!wrap) return; const opts = FINANCE_CATS.map(c=>`<option value="${c.id}">${c.emoji} ${escapeHtml(c.label)}</option>`).join(''); const div = document.createElement('div'); div.className = 'split-line'; div.innerHTML = `<select class="form-select" data-role="cat" onchange="financeUpdateTally()">${opts}</select><input class="form-input" type="number" step="0.01" inputmode="decimal" data-role="amt" oninput="financeUpdateTally()" placeholder="0.00"><button class="small-btn" type="button" onclick="this.closest('.split-line').remove(); financeUpdateTally();">×</button>`; wrap.appendChild(div); financeUpdateTally(); }
 function financeUpdateTally(){ const total = Number(document.getElementById('fin-total')?.value || 0); let alloc = 0; document.querySelectorAll('#fin-split-lines [data-role="amt"]').forEach(el => alloc += Number(el.value || 0)); const rem = total - alloc; const a = document.getElementById('fin-tally-alloc'); const r = document.getElementById('fin-tally-rem'); if(a) a.textContent = financeFmt(alloc); if(r){ r.textContent = `Remaining: ${financeFmt(rem)}`; r.style.color = Math.abs(rem) < .02 ? 'var(--success)' : rem < 0 ? 'var(--danger)' : 'var(--muted)'; } }
 async function financeSaveTransaction(){
   const date = normalizeDateValue(document.getElementById('fin-date').value);
@@ -3161,24 +3150,19 @@ async function financeSaveTransaction(){
 }
 function financeClearForm(){
   ['fin-store','fin-total','fin-notes','fin-subcat'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
-  // Clear the merchant recent-picker dropdown
-  const storePicker = document.getElementById('fin-store-picker');
-  if (storePicker) storePicker.value = '';
   const d=document.getElementById('fin-date'); if(d) d.value = dateForInput(financeDateToday());
   const linesEl=document.getElementById('fin-split-lines'); if(linesEl) linesEl.innerHTML = '';
   const itemLines=document.getElementById('fin-item-lines'); if(itemLines) itemLines.innerHTML = '';
   const taxInput=document.getElementById('fin-items-tax'); if(taxInput) taxInput.value = '';
   const tipInput=document.getElementById('fin-items-tip'); if(tipInput) tipInput.value = '';
-  const itemToggle=document.getElementById('fin-items-toggle'); if(itemToggle) itemToggle.checked = true;
-  const itemSection=document.getElementById('fin-items-section'); if(itemSection) itemSection.classList.remove('hidden');
+
   // Reset progressive disclosure — hide all steps so form is blank
   ['fin-step-amount','fin-step-category','fin-step-extras','fin-step-save'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
   ['fin-subcat-wrap','fin-notes-wrap'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
   document.getElementById('tap-add-notes')?.classList.remove('hidden');
   document.getElementById('tap-add-subcat')?.classList.remove('hidden');
-  const totalEl = document.getElementById('fin-total');
-  if (totalEl) { totalEl.readOnly = true; totalEl.style.opacity = '0.6'; totalEl.title = 'Auto-calculated from items'; }
-  financeSetSplitMode('split'); financeSetTxType('expense');
+  financeSetSplitMode('quick'); financeSetTxType('expense');
+  financeToggleItemize(true);
   financeReturnSubType = 'return';
   financeSetReturnSubType('return');
   // Scroll to top of the add form
@@ -3186,24 +3170,33 @@ function financeClearForm(){
 }
 
 function financeToggleItemize(checked) {
+  // Switching modes keeps the item rows (just hidden) so nothing typed is lost.
   const section = document.getElementById('fin-items-section');
   const totalEl = document.getElementById('fin-total');
+  const toggle = document.getElementById('fin-items-toggle');
+  if (toggle) toggle.checked = !!checked;
+  document.getElementById('fin-entry-items')?.classList.toggle('active', !!checked);
+  document.getElementById('fin-entry-total')?.classList.toggle('active', !checked);
+  document.getElementById('fin-total-group')?.classList.toggle('hidden', !!checked);
   if (!section) return;
   if (checked) {
     section.classList.remove('hidden');
-    if (totalEl) { totalEl.readOnly = true; totalEl.style.opacity = '0.6'; totalEl.title = 'Auto-calculated from items'; }
-    if (!document.querySelectorAll('#fin-item-lines .fin-item-line').length) financeAddItemLine();
+    if (totalEl) totalEl.readOnly = true;
+    financeEnsureBlankItem();
+    financeItemsAutoSum();
     financeUpdateTaxVisibility();
   } else {
-    const existing = document.querySelectorAll('#fin-item-lines .fin-item-line').length;
-    if (existing > 0 && !confirm('Clear all items and switch to manual entry?')) {
-      document.getElementById('fin-items-toggle').checked = true; return;
-    }
     section.classList.add('hidden');
-    const lines = document.getElementById('fin-item-lines'); if(lines) lines.innerHTML = '';
-    if (totalEl) { totalEl.readOnly = false; totalEl.style.opacity = ''; totalEl.title = ''; totalEl.value = ''; }
+    if (totalEl) {
+      totalEl.readOnly = false;
+      if (!Number(totalEl.value)) totalEl.value = '';
+    }
   }
   financeProgressReveal();
+}
+function financeSetEntryMode(mode) {
+  financeToggleItemize(mode === 'items');
+  if (mode === 'total') document.getElementById('fin-total')?.focus();
 }
 
 function financeItemCatOpts(selectedId) {
@@ -3211,73 +3204,118 @@ function financeItemCatOpts(selectedId) {
   return sorted.map(c => `<option value="${c.id}" ${c.id===selectedId?'selected':''}>${c.emoji} ${escapeHtml(c.label)}</option>`).join('');
 }
 
+function financeItemDefaultCat() {
+  return document.getElementById('fin-item-default-cat')?.value
+    || (() => { try { return localStorage.getItem('fin-item-default-cat'); } catch (e) { return null; } })()
+    || 'groceries';
+}
+function financeItemDefaultCatChanged(cat) {
+  try { localStorage.setItem('fin-item-default-cat', cat); } catch (e) {}
+  // Blank rows follow the new default; rows already filled keep their category.
+  document.querySelectorAll('#fin-item-lines .fin-item-line').forEach(line => {
+    if (!financeItemLineIsBlank(line)) return;
+    const sel = line.querySelector('[data-role="item-cat"]');
+    if (sel) { sel.value = cat; financeItemCatChanged(sel); }
+  });
+}
+function financeRenderItemDefaultCat() {
+  const sel = document.getElementById('fin-item-default-cat');
+  if (!sel) return;
+  const current = financeItemDefaultCat();
+  sel.innerHTML = financeItemCatOpts(current);
+  sel.value = current;
+}
+
+function financeItemLineIsBlank(line) {
+  const name = line.querySelector('[data-role="item-name"]')?.value.trim();
+  const price = line.querySelector('[data-role="item-unit-price"]')?.value.trim();
+  return !name && !price;
+}
+function financeEnsureBlankItem() {
+  const wrap = document.getElementById('fin-item-lines');
+  if (!wrap || !document.getElementById('fin-items-toggle')?.checked) return;
+  const lines = wrap.querySelectorAll('.fin-item-line');
+  const last = lines[lines.length - 1];
+  if (!last || !financeItemLineIsBlank(last)) financeAddItemLine();
+}
+function financeRemoveItemLine(btn) {
+  btn.closest('.fin-item-line')?.remove();
+  financeEnsureBlankItem();
+  financeItemsAutoSum();
+}
+function financeItemKey(e, input) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const line = input.closest('.fin-item-line');
+  if (!line) return;
+  if (input.dataset.role === 'item-name') {
+    line.querySelector('[data-role="item-unit-price"]')?.focus();
+    return;
+  }
+  financeEnsureBlankItem();
+  let next = line.nextElementSibling;
+  while (next && !next.classList.contains('fin-item-line')) next = next.nextElementSibling;
+  next?.querySelector('[data-role="item-name"]')?.focus();
+}
+function financeItemQtyBlur(input) {
+  const line = financeLineContainer(input);
+  const unit = line?.querySelector('.fil-unit-btn.active')?.dataset.unit || 'each';
+  const v = parseFloat(input.value);
+  if (unit === 'each') input.value = Number.isFinite(v) && v > 0 ? Math.max(1, Math.round(v)) : 1;
+  financeItemCalcTotal(input);
+}
+
 function financeAddItemLine(item={}) {
   const wrap = document.getElementById('fin-item-lines');
   if (!wrap) return;
-  const defaultCat = document.getElementById('fin-cat-quick')?.value || 'groceries';
-  const cat     = item.cat || item.category || defaultCat;
+  const cat     = item.cat || item.category || financeItemDefaultCat();
   const taxable = item.taxable !== undefined ? item.taxable : itemTaxDefault(cat);
-  const unit    = item.unit || 'each';
-  const isLb    = unit === 'lb';
-  const qty     = item.qty !== undefined ? item.qty : (isLb ? '' : 1);
+  const qty     = item.qty || 1;
   const unitPrice = item.unit_price !== undefined ? item.unit_price : (item.amount || '');
-  const total   = (qty && unitPrice) ? parseFloat((qty * unitPrice).toFixed(2)) : (item.amount || '');
+  const total   = (qty && unitPrice) ? (qty * unitPrice).toFixed(2) : (item.amount || '');
 
   const div = document.createElement('div');
-  div.className = 'fin-item-line';
+  div.className = 'fin-item-line' + (qty > 1 ? ' multi' : '') + (!item.name && !unitPrice ? ' blank' : '');
   if (item.lbs) div.dataset.lbs = item.lbs;
   div.innerHTML = `
     <div class="fil-row1">
-      <input class="form-input fil-name" data-role="item-name" placeholder="Item name" value="${escapeHtml(item.name||'')}" />
-      <button class="fil-remove" type="button" onclick="this.closest('.fin-item-line').remove(); financeItemsAutoSum();" aria-label="Remove">×</button>
+      <input class="form-input fil-name" data-role="item-name" placeholder="Item" autocomplete="off" enterkeyhint="next"
+        value="${escapeHtml(item.name||'')}" onkeydown="financeItemKey(event,this)" />
+      <input class="form-input fil-unit-price" type="number" step="0.01" inputmode="decimal" min="0" inputmode="decimal" enterkeyhint="next"
+        data-role="item-unit-price" placeholder="0.00" value="${unitPrice}"
+        oninput="financeItemCalcTotal(this)" onkeydown="financeItemKey(event,this)" aria-label="Price each" />
+      <button class="fil-remove" type="button" tabindex="-1" onclick="financeRemoveItemLine(this)" aria-label="Remove item">×</button>
     </div>
     <div class="fil-row2">
-      <input class="form-input fil-qty" type="number" data-role="item-qty"
-        min="1" step="1" placeholder="qty"
-        value="${item.qty || 1}" oninput="financeItemCalcTotal(this)" />
-      <span class="fil-at">@</span>
-      <input class="form-input fil-unit-price" type="number" step="0.01" min="0" data-role="item-unit-price"
-        placeholder="$/each" value="${unitPrice}" oninput="financeItemCalcTotal(this)" />
+      <label class="fil-qty-wrap"><span>Qty</span>
+        <input class="form-input fil-qty" type="number" inputmode="numeric" data-role="item-qty" min="1" step="1"
+          value="${qty}" onfocus="this.select()" oninput="financeItemCalcTotal(this)" onblur="financeItemQtyBlur(this)" />
+      </label>
       <span class="fil-eq">=</span>
-      <input class="form-input fil-total" type="number" step="0.01" min="0" data-role="item-amt"
-        placeholder="total" value="${total}" oninput="financeItemsAutoSum()" readonly style="background:var(--surface2);opacity:0.8;" />
-    </div>
-    <div class="fil-row3">
-      <select class="form-select fil-cat" data-role="item-cat" onchange="financeItemCatChanged(this)">${financeItemCatOpts(cat)}</select>
-      <button class="small-btn fin-tax-toggle ${taxable?'tax-on':'tax-off'}" data-role="item-taxable" data-taxable="${taxable}"
-        type="button" onclick="financeToggleItemTax(this)">${taxable?'T':'NT'}</button>
-      ${cat === 'groceries' ? `<button class="small-btn fil-weight-toggle" type="button" title="Add weight (lbs)" onclick="financeToggleWeightMode(this)">⚖ lbs</button>` : ''}
+      <input class="fil-total" type="number" data-role="item-amt" value="${total}" readonly tabindex="-1" aria-label="Line total" />
+      <div class="fil-row3">
+        <select class="form-select fil-cat pill-select" data-role="item-cat" onchange="financeItemCatChanged(this)" aria-label="Category">${financeItemCatOpts(cat)}</select>
+        <button class="fin-tax-toggle ${taxable?'tax-on':'tax-off'}" data-role="item-taxable" data-taxable="${taxable}"
+          type="button" tabindex="-1" onclick="financeToggleItemTax(this)" title="${taxable?'Taxable — tap to mark not taxable':'Not taxable — tap to mark taxable'}">${taxable?'T':'NT'}</button>
+        ${cat === 'groceries' ? `<button class="fil-weight-toggle" type="button" tabindex="-1" title="Add weight (lbs)" onclick="financeToggleWeightMode(this)">⚖</button>` : ''}
+      </div>
     </div>`;
   wrap.appendChild(div);
-  // Restore lbs field if item already had weight data
   if (item.lbs) {
-    const fakeBtn = div.querySelector('.fil-weight-toggle');
-    if (fakeBtn) { financeToggleWeightMode(fakeBtn); const inp = div.querySelector('.fil-lbs-input'); if(inp) inp.value = item.lbs; financeWeightLbsChanged(inp); }
+    const btn = div.querySelector('.fil-weight-toggle');
+    if (btn) { financeToggleWeightMode(btn); const inp = div.querySelector('.fil-lbs-input'); if(inp) inp.value = item.lbs; financeWeightLbsChanged(inp); }
   }
+  return div;
 }
 
-function financeItemUnitMode(btn, unit) {
-  const line = btn.closest('.fin-item-line');
+// Typing in the last row adds a fresh blank row below it, so there's no "+ Add item" button to keep tapping.
+document.addEventListener('input', e => {
+  const line = e.target.closest?.('#fin-item-lines .fin-item-line');
   if (!line) return;
-  line.querySelectorAll('.fil-unit-btn').forEach(b => b.classList.toggle('active', b.dataset.unit === unit));
-  const qtyEl = line.querySelector('[data-role="item-qty"]');
-  if (qtyEl) {
-    qtyEl.step = unit === 'lb' ? '0.01' : '1';
-    qtyEl.placeholder = unit === 'lb' ? 'lbs' : 'qty';
-    if (unit === 'each' && qtyEl.value) qtyEl.value = Math.round(Number(qtyEl.value)) || 1;
-  }
-  financeItemCalcTotal(line.querySelector('[data-role="item-qty"]'));
-}
-
-function financeItemCalcTotal(input) {
-  const line = input?.closest('.fin-item-line');
-  if (!line) return;
-  const qty   = parseFloat(line.querySelector('[data-role="item-qty"]')?.value) || 0;
-  const uPrice = parseFloat(line.querySelector('[data-role="item-unit-price"]')?.value) || 0;
-  const totEl  = line.querySelector('[data-role="item-amt"]');
-  if (totEl && qty > 0 && uPrice > 0) totEl.value = parseFloat((qty * uPrice).toFixed(2));
-  financeItemsAutoSum();
-}
+  const blank = financeItemLineIsBlank(line);
+  line.classList.toggle('blank', blank);
+  if (!blank) financeEnsureBlankItem();
+});
 
 function financeItemCatChanged(selectEl) {
   const line = selectEl.closest('.fin-item-line') || selectEl.closest('.edit-item-inline');
@@ -3344,8 +3382,8 @@ function financeToggleWeightMode(btn) {
       lbsWrap = document.createElement('div');
       lbsWrap.className = 'fil-lbs-wrap';
       lbsWrap.innerHTML = `
-        <label class="form-label" style="margin:0;white-space:nowrap;">Weight</label>
-        <input class="form-input fil-lbs-input" type="number" step="0.01" min="0"
+        <label class="form-label m-0 nowrap">Weight</label>
+        <input class="form-input fil-lbs-input" type="number" step="0.01" inputmode="decimal" min="0"
           placeholder="amount" data-role="item-lbs"
           style="width:80px;"
           oninput="financeWeightLbsChanged(this)" />
@@ -3445,6 +3483,9 @@ function financeItemsAutoSum() {
   const tip = Number(document.getElementById('fin-items-tip')?.value) || 0;
   const grandTotal = parseFloat((sum + tax + tip).toFixed(2));
   totalEl.value = grandTotal > 0 ? grandTotal : '';
+  const filled = Array.from(document.querySelectorAll('#fin-item-lines .fin-item-line')).filter(l => !financeItemLineIsBlank(l)).length;
+  const totEl = document.getElementById('fin-items-total'); if (totEl) totEl.textContent = financeFmt(grandTotal);
+  const cntEl = document.getElementById('fin-items-count'); if (cntEl) cntEl.textContent = `${filled} item${filled===1?'':'s'}`;
   financeProgressReveal();
   // Update tax note with distribution preview
   const noteEl = document.getElementById('fin-tax-note');
@@ -3491,11 +3532,70 @@ function financeRenderDashboard(){
   const monthInc = financeDashboardIncome();
   const spent = financeNetSpent(monthTx); const prevSpent = financeNetSpent(prevTx); const income = financeIncomeTotal(monthInc); const saved = income - financeNetSpentFull(monthTx); const delta = spent - prevSpent; const rate = income > 0 ? Math.round((saved/income)*100) : 0;
   const deltaText = filters.hasRange ? `${monthTx.length} filtered transactions` : (delta===0?'No change':(delta>0?'Up ':'Down ') + financeFmt(Math.abs(delta)) + ' vs prev');
-  document.getElementById('finance-metrics').innerHTML = `<div class="metric"><div class="metric-label">Spent</div><div class="metric-value danger-text">${financeFmt(spent)}</div><div class="metric-sub">${deltaText}</div></div><div class="metric"><div class="metric-label">Income</div><div class="metric-value success-text">${financeFmt(income)}</div><div class="metric-sub">${monthInc.length} source${monthInc.length===1?'':'s'}</div></div><div class="metric"><div class="metric-label">Net saved</div><div class="metric-value ${saved>=0?'success-text':'danger-text'}">${financeFmt(saved)}</div><div class="metric-sub">${rate}% savings rate</div></div><div class="metric"><div class="metric-label">Transactions</div><div class="metric-value">${monthTx.length}</div><div class="metric-sub">${monthTx.filter(t=>t.is_return).length} returns</div></div>`;
+  financeRenderHero({ monthTx, monthInc, spent, income, saved, delta, filters });
   financeRenderBudgetCard(spent, monthTx); financeRenderCategoryBreakdown(monthTx); financeRenderInsights(monthTx, prevTx); financeRenderCharts(); financeRenderCalendar();
 }
+// ── Home hero card: what's left, are you on pace, and the month in three numbers ──
+function financeRenderHero({ monthTx, monthInc, spent, income, saved, delta, filters }) {
+  const el = document.getElementById('finance-metrics');
+  if (!el) return;
+  const limit = Number(financeState.settings.monthly_limit || 0);
+  const fullSpent = financeNetSpentFull(monthTx);
+  const now = new Date();
+  const isCurrent = !filters.hasRange && financeMonth.getFullYear() === now.getFullYear() && financeMonth.getMonth() === now.getMonth();
+  const daysInMonth = new Date(financeMonth.getFullYear(), financeMonth.getMonth() + 1, 0).getDate();
+  const day = isCurrent ? now.getDate() : daysInMonth;
+  const activeFilters = ['fin-filter-category','fin-filter-merchant','fin-filter-payment','fin-filter-type','fin-filter-month-start','fin-filter-month-end']
+    .filter(id => document.getElementById(id)?.value).length;
+  const countEl = document.getElementById('finance-filter-count');
+  if (countEl) { countEl.textContent = activeFilters ? `${activeFilters} on` : ''; countEl.classList.toggle('hidden', !activeFilters); }
+
+  let headline, amount, amountClass = '', bar = '', pace = '';
+  if (limit && !filters.hasRange) {
+    const left = limit - fullSpent;
+    const pct = Math.max(0, Math.min(100, fullSpent / limit * 100));
+    const pacePct = Math.min(100, day / daysInMonth * 100);
+    const state = pct >= 100 ? 'over' : (isCurrent && pct > pacePct + 5) ? 'warn' : '';
+    headline = left >= 0 ? (isCurrent ? 'Left to spend' : 'Left over') : 'Over budget by';
+    amount = financeFmt(Math.abs(left));
+    amountClass = left < 0 ? 'danger-text' : '';
+    bar = `<div class="hero-bar" role="img" aria-label="${pct.toFixed(0)}% of monthly limit used">
+        <div class="hero-bar-fill ${state}" style="width:${pct}%"></div>
+        ${isCurrent ? `<div class="hero-bar-pace" style="left:${pacePct}%" title="Where you'd be at an even pace"></div>` : ''}
+      </div>
+      <div class="hero-bar-legend"><span>${financeFmt(fullSpent)} of ${financeFmt(limit)}</span><span>${pct.toFixed(0)}%</span></div>`;
+    if (isCurrent && left > 0) {
+      const expected = limit * day / daysInMonth;
+      const diff = expected - fullSpent;
+      const daysLeft = daysInMonth - day + 1;
+      pace = diff >= 0
+        ? `<span class="pace-good">${financeFmt(diff)} under pace</span> · about ${financeFmt(left / daysLeft)}/day for ${daysLeft} day${daysLeft === 1 ? '' : 's'}`
+        : `<span class="pace-bad">${financeFmt(-diff)} ahead of pace</span> · about ${financeFmt(left / daysLeft)}/day to stay on budget`;
+    } else if (!isCurrent) {
+      pace = left >= 0 ? 'Finished the month under budget.' : 'Finished the month over budget.';
+    }
+  } else {
+    headline = filters.hasRange ? 'Spent in this range' : 'Spent this month';
+    amount = financeFmt(spent);
+    if (!filters.hasRange) pace = `<button class="link-btn" type="button" onclick="navGo('budgets')">Set a monthly limit</button> to see what's left and whether you're on pace.`;
+  }
+
+  const deltaText = filters.hasRange ? `${monthTx.length} transactions`
+    : delta === 0 ? 'same as last month' : `${delta > 0 ? '▲' : '▼'} ${financeFmt(Math.abs(delta))} vs last month`;
+  el.innerHTML = `
+    <div class="hero-label">${headline}</div>
+    <div class="hero-amount metric-value ${amountClass}">${amount}</div>
+    ${bar}
+    ${pace ? `<div class="hero-pace">${pace}</div>` : ''}
+    ${activeFilters ? `<div class="hero-filtered">Filtered view · <button class="link-btn" type="button" onclick="financeClearDashboardFilters()">Clear filters</button></div>` : ''}
+    <div class="hero-stats">
+      <div><div class="hero-stat-label">Spent${financeDiscretionaryMode ? ' <span class="hero-stat-tag">disc.</span>' : ''}</div><div class="hero-stat-value">${financeFmt(spent)}</div><div class="hero-stat-sub">${deltaText}</div></div>
+      <div><div class="hero-stat-label">Income</div><div class="hero-stat-value success-text">${financeFmt(income)}</div><div class="hero-stat-sub">${monthInc.length} source${monthInc.length === 1 ? '' : 's'}</div></div>
+      <div><div class="hero-stat-label">Saved</div><div class="hero-stat-value ${saved >= 0 ? 'success-text' : 'danger-text'}">${financeFmt(saved)}</div><div class="hero-stat-sub">${income > 0 ? Math.round(saved / income * 100) + '% of income' : '—'}</div></div>
+    </div>`;
+}
 function financeCategoryTotals(txs){ const totals = {}; financeExcludeFromTx(txs).forEach(t=>{ const sign = t.is_return ? -1 : 1; (t.splits && t.splits.length ? t.splits : [{cat:'other',amount:t.total}]).forEach(s => totals[s.cat] = (totals[s.cat] || 0) + Number(s.amount || 0) * sign); }); return totals; }
-function financeRenderBudgetCard(spent, txs){ const limit = Number(financeState.settings.monthly_limit || 0); const el = document.getElementById('finance-budget-card'); if(!el) return; if(!limit){ el.innerHTML = '<div class="summary-line">No monthly limit set yet. Open Budgets to set one.</div>'; return; } const fullSpent = txs ? financeNetSpentFull(txs) : spent; const pct = Math.max(0, Math.min(100, fullSpent/limit*100)); const discNote = fullSpent !== spent ? ` <span style="font-size:10px;color:var(--muted)">(discretionary: ${financeFmt(spent)})</span>` : ''; el.innerHTML = `<div class="budget-header"><span>Monthly limit</span><span>${financeFmt(fullSpent)} / ${financeFmt(limit)}${discNote}</span></div><div class="budget-bar-wrap"><div class="budget-bar ${pct>=100?'over':pct>=80?'warn':''}" style="width:${pct}%"></div></div><div class="budget-pct">${pct.toFixed(0)}% used · ${financeFmt(limit-fullSpent)} remaining</div>`; }
+function financeRenderBudgetCard(spent, txs){ const limit = Number(financeState.settings.monthly_limit || 0); const el = document.getElementById('finance-budget-card'); if(!el) return; if(!limit){ el.innerHTML = '<div class="summary-line">No monthly limit set yet. Open Budgets to set one.</div>'; return; } const fullSpent = txs ? financeNetSpentFull(txs) : spent; const pct = Math.max(0, Math.min(100, fullSpent/limit*100)); const discNote = fullSpent !== spent ? ` <span style="font-size:11px;color:var(--muted)">(discretionary: ${financeFmt(spent)})</span>` : ''; el.innerHTML = `<div class="budget-header"><span>Monthly limit</span><span>${financeFmt(fullSpent)} / ${financeFmt(limit)}${discNote}</span></div><div class="budget-bar-wrap"><div class="budget-bar ${pct>=100?'over':pct>=80?'warn':''}" style="width:${pct}%"></div></div><div class="budget-pct">${pct.toFixed(0)}% used · ${financeFmt(limit-fullSpent)} remaining</div>`; }
 function financeCategoryTotalsRaw(txs){ const totals = {}; txs.forEach(t=>{ const sign = t.is_return ? -1 : 1; (t.splits && t.splits.length ? t.splits : [{cat:'other',amount:t.total}]).forEach(s => totals[s.cat] = (totals[s.cat] || 0) + Number(s.amount || 0) * sign); }); return totals; }
 function financeRenderCategoryBreakdown(txs){ const totals = financeCategoryTotalsRaw(txs); const rows = Object.entries(totals).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]); const max = rows[0]?.[1] || 1; const el = document.getElementById('finance-category-breakdown'); if(!el) return; if(!rows.length){ el.innerHTML = '<div class="empty">No spending this month.</div>'; return; } el.innerHTML = rows.map(([id,amt])=>{ const c=financeCat(id); return `<div class="category-row" onclick="drilldownOpenCategory('${id}')" style="cursor:pointer;" title="Tap to see all ${escapeHtml(c.label)} items"><div class="cat-row-header"><span class="cat-row-label">${c.emoji} ${escapeHtml(c.label)}</span><strong class="cat-row-amt">${financeFmt(amt)}</strong></div><div class="cat-bar-wrap"><div class="cat-bar" style="width:${amt/max*100}%;background:${c.color}"></div></div></div>`; }).join(''); }
 function financeRenderInsights(monthTx, prevTx){ const spent=financeNetSpent(monthTx), prev=financeNetSpent(prevTx); const totals=financeCategoryTotals(monthTx); const top=Object.entries(totals).sort((a,b)=>b[1]-a[1])[0]; const insights=[]; if(prev>0 && Math.abs(spent-prev)>10) insights.push(`Spent ${financeFmt(Math.abs(spent-prev))} ${spent>prev?'more':'less'} than last month.`); if(top) insights.push(`Biggest category: ${financeCat(top[0]).label} at ${financeFmt(top[1])}.`); const limit=Number(financeState.settings.monthly_limit||0); if(limit && spent>limit) insights.push(`You are ${financeFmt(spent-limit)} over budget.`); if(!insights.length) insights.push('Add more transactions to unlock insights.'); document.getElementById('finance-insights').innerHTML = insights.map(x=>`<div class="insight">${escapeHtml(x)}</div>`).join(''); }
@@ -3700,7 +3800,7 @@ function financeEditTransactionCard(t){
       <div class="finance-edit-grid">
         <div class="form-group"><label class="form-label">Date</label><input class="form-input" type="date" id="edit-fin-date" value="${escapeHtml(t.date)}"></div>
         <div class="form-group"><label class="form-label">Merchant</label><input class="form-input" id="edit-fin-store" list="finance-store-options" value="${escapeHtml(t.store||'')}"></div>
-        <div class="form-group"><label class="form-label">Amount</label><input class="form-input" type="number" step="0.01" id="edit-fin-total" value="${Number(t.total||0)}" oninput="financeEditUpdateTally(); financeEditStickyUpdate()"></div>
+        <div class="form-group"><label class="form-label">Amount</label><input class="form-input" type="number" step="0.01" inputmode="decimal" id="edit-fin-total" value="${Number(t.total||0)}" oninput="financeEditUpdateTally(); financeEditStickyUpdate()"></div>
         <div class="form-group"><label class="form-label">Payment</label><select class="form-select" id="edit-fin-payment"><option value="credit" ${t.payment==='credit'?'selected':''}>Credit Card</option><option value="debit" ${t.payment==='debit'?'selected':''}>Debit Card</option><option value="cash" ${t.payment==='cash'?'selected':''}>Cash</option><option value="other" ${t.payment==='other'?'selected':''}>Other</option></select></div>
         <div class="form-grid-full"><div class="section-title small-title">Category</div><div class="mode-toggle finance-category-toggle"><button class="mode-btn ${!isSplit?'active':''}" type="button" onclick="financeEditSetSplitMode('quick')">One category</button><button class="mode-btn ${isSplit?'active':''}" type="button" onclick="financeEditSetSplitMode('split')">Split categories</button></div></div>
         <div id="finance-edit-quick" class="form-row ${isSplit?'hidden':''}"><div class="form-group"><label class="form-label">Category</label><select class="form-select" id="edit-fin-cat">${FINANCE_CATS.map(c=>`<option value="${c.id}" ${quick.cat===c.id?'selected':''}>${c.emoji} ${escapeHtml(c.label)}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">Subcategory</label><input class="form-input" id="edit-fin-subcat" value="${escapeHtml(quick.subcat||'')}"></div></div>
@@ -3802,7 +3902,7 @@ function financeEditTransactionCard(t){
       const displayRow = `<div class="edit-item-display" data-item-idx="${item._idx}" onclick="financeEditItemExpand(this)">
         <span class="edit-item-display-name">${escapeHtml(item.name||'—')}${qtyBadge}</span>
         <span class="edit-item-display-amt">${financeFmt(displayAmt)}</span>
-        <span class="fin-tax-toggle ${taxable?'tax-on':'tax-off'}" style="pointer-events:none;font-size:10px;padding:1px 5px;">${taxable?'T':'NT'}</span>
+        <span class="fin-tax-toggle ${taxable?'tax-on':'tax-off'}" style="pointer-events:none;font-size:11px;padding:1px 5px;">${taxable?'T':'NT'}</span>
         <span class="edit-item-chevron">›</span>
       </div>`;
 
@@ -3825,33 +3925,33 @@ function financeEditTransactionCard(t){
           ${eWeightQty ? `data-lbs="${eLbs?eWeightQty:''}" data-weight-qty="${eWeightQty}" data-unit="${eWeightUnit}"` : ''}>
         <div class="edit-item-inline-fields">
           <!-- Row 1: Name full width -->
-          <div class="form-group" style="margin:0;"><label class="form-label">Name</label>
+          <div class="form-group m-0"><label class="form-label">Name</label>
             <input class="form-input" data-role="item-name" value="${escapeHtml(item.name||'')}" placeholder="Item name" /></div>
           <!-- Row 2: Unit | Qty | $/unit | Total -->
           <div class="edit-item-row2">
-            <div class="form-group" style="margin:0;">
+            <div class="form-group m-0">
               <label class="form-label">Unit</label>
-              <div class="fil-unit-toggle" style="margin-top:2px;">
+              <div class="fil-unit-toggle mt-2">
                 <button class="fil-unit-btn active" data-unit="each" type="button" onclick="financeItemUnitMode(this,'each')">each</button>
                 <button class="fil-unit-btn" data-unit="lb" type="button" onclick="financeItemUnitMode(this,'lb')" style="${item.cat !== 'groceries' ? 'display:none;' : ''}">lb</button>
                 <button class="fil-unit-btn" data-unit="oz" type="button" onclick="financeItemUnitMode(this,'oz')" style="${item.cat !== 'groceries' ? 'display:none;' : ''}">oz</button>
               </div>
             </div>
             <div class="form-group" style="margin:0;width:60px;"><label class="form-label">Qty</label>
-              <input class="form-input" type="number" step="1" min="1" data-role="item-qty"
+              <input class="form-input" type="number" inputmode="numeric" step="1" min="1" data-role="item-qty" onfocus="this.select()" onblur="financeItemQtyBlur(this)"
                 value="${eQty}" oninput="financeItemCalcTotal(this); financeEditStickyUpdate()" /></div>
             <div class="form-group" style="margin:0;width:72px;"><label class="form-label">$/unit</label>
-              <input class="form-input" type="number" step="0.01" min="0" data-role="item-unit-price"
+              <input class="form-input" type="number" step="0.01" inputmode="decimal" min="0" data-role="item-unit-price"
                 value="${Number(eUnitPrice||0).toFixed(2)}" oninput="financeItemCalcTotal(this); financeEditStickyUpdate()" /></div>
             <div class="form-group" style="margin:0;width:72px;"><label class="form-label">Total</label>
-              <input class="form-input" type="number" step="0.01" data-role="item-amt"
+              <input class="form-input" type="number" step="0.01" inputmode="decimal" data-role="item-amt"
                 value="${Number(displayAmt||0).toFixed(2)}" oninput="financeEditStickyUpdate()" readonly style="opacity:0.7" /></div>
           </div>
           <!-- Row 3: Category | Tax | Weight -->
           <div class="edit-item-row3">
-            <div class="form-group" style="margin:0;"><label class="form-label">Category</label>
+            <div class="form-group m-0"><label class="form-label">Category</label>
               <select class="form-select" data-role="item-cat" onchange="financeItemCatChanged(this)">${FINANCE_CATS.map(c=>`<option value="${c.id}" ${c.id===item.cat?'selected':''}>${c.emoji} ${escapeHtml(c.label)}</option>`).join('')}</select></div>
-            <div class="form-group" style="margin:0;"><label class="form-label">Tax</label>
+            <div class="form-group m-0"><label class="form-label">Tax</label>
               <button class="small-btn fin-tax-toggle ${taxable?'tax-on':'tax-off'}" data-role="item-taxable" data-taxable="${taxable}" type="button" onclick="financeToggleItemTax(this)">${taxable?'T':'NT'}</button></div>
             <div class="form-group" style="margin:0;${item.cat !== 'groceries' ? 'display:none;' : ''}"><label class="form-label">Weight</label>
               <button class="small-btn fil-weight-toggle${eHasWeight?' active':''}" type="button"
@@ -3859,8 +3959,8 @@ function financeEditTransactionCard(t){
           </div>
         </div>
         ${eHasWeight && eWeightQty ? `<div class="fil-lbs-wrap" data-restored="1" style="display:flex;align-items:center;gap:6px;padding:6px 0 2px;flex-wrap:wrap;">
-          <label class="form-label" style="margin:0;white-space:nowrap;">Weight</label>
-          <input class="form-input fil-lbs-input" type="number" step="0.01" min="0"
+          <label class="form-label m-0 nowrap">Weight</label>
+          <input class="form-input fil-lbs-input" type="number" step="0.01" inputmode="decimal" min="0"
             placeholder="amount" data-role="item-lbs" style="width:80px;"
             value="${eWeightQty}" oninput="financeWeightLbsChanged(this)" />
           <select class="form-select fil-unit-select" style="width:58px;padding:4px 2px;font-size:12px;"
@@ -3913,14 +4013,14 @@ function financeEditTransactionCard(t){
     <div class="fin-edit-adj-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;padding:8px 0 4px;">
       <div class="form-group" style="min-width:130px;">
         <label class="form-label">Tax amount</label>
-        <input class="form-input" type="number" step="0.01" min="0" id="edit-fin-tax"
+        <input class="form-input" type="number" step="0.01" inputmode="decimal" min="0" id="edit-fin-tax"
           value="${estimatedTax > 0 ? estimatedTax : ''}" placeholder="0.00"
           oninput="financeEditAdjSum()" />
       </div>
       ${hasDining ? `
       <div class="form-group" style="min-width:130px;">
         <label class="form-label">Tip amount</label>
-        <input class="form-input" type="number" step="0.01" min="0" id="edit-fin-tip"
+        <input class="form-input" type="number" step="0.01" inputmode="decimal" min="0" id="edit-fin-tip"
           value="${estimatedTip > 0 ? estimatedTip : ''}" placeholder="0.00"
           oninput="financeEditAdjSum()" />
       </div>` : ''}
@@ -3930,7 +4030,7 @@ function financeEditTransactionCard(t){
     <div style="margin-top:8px;">
       <button class="small-btn" type="button" onclick="financeEditAddItemLine()">+ Add item</button>
     </div>
-    <div class="btn-row" style="margin-top:12px;"><button class="save-btn" type="button" onclick="financeSaveEditTransaction('${t.id}')">Save changes</button><button class="small-btn" type="button" onclick="financeCancelEditTransaction()">Cancel</button><span class="save-msg" id="edit-fin-msg"></span></div>
+    <div class="btn-row mt-12"><button class="save-btn" type="button" onclick="financeSaveEditTransaction('${t.id}')">Save changes</button><button class="small-btn" type="button" onclick="financeCancelEditTransaction()">Cancel</button><span class="save-msg" id="edit-fin-msg"></span></div>
   </div>`;
 }
 
@@ -3944,31 +4044,6 @@ function financeEditItemExpand(displayRow) {
   editRow.querySelector('[data-role="item-name"]')?.focus();
 }
 
-function financeEditItemCollapse(btn) {
-  const editRow = btn.closest('.edit-item-inline');
-  if (!editRow) return;
-  const displayRow = editRow.previousElementSibling;
-  const name = editRow.querySelector('[data-role="item-name"]')?.value.trim() || '—';
-  const amt  = Number(editRow.querySelector('[data-role="item-amt"]')?.value || 0);
-  const taxable = editRow.querySelector('[data-role="item-taxable"]')?.dataset.taxable === 'true';
-  // Read weight from lbs wrap
-  const lbsWrap   = editRow.querySelector('.fil-lbs-wrap');
-  const weightQty = lbsWrap ? parseFloat(lbsWrap.querySelector('.fil-lbs-input')?.value) || null : null;
-  const weightUnit= lbsWrap ? (lbsWrap.querySelector('.fil-unit-select')?.value || 'lb') : null;
-  const lbs = (weightQty && weightUnit === 'lb') ? weightQty : (parseFloat(editRow.dataset.lbs) || null);
-  // Build a synthetic split object for the label helper
-  const synth = { amount: amt, lbs, unit: weightUnit || 'each', qty: weightQty, unit_price: weightQty ? parseFloat((amt / weightQty).toFixed(4)) : null };
-  const weightLabel = (weightQty || lbs) ? ` <span class="tx-item-qty">${financeItemWeightLabel(synth)}</span>` : '';
-  const nameEl = displayRow?.querySelector('.edit-item-display-name');
-  const amtEl  = displayRow?.querySelector('.edit-item-display-amt');
-  const taxEl  = displayRow?.querySelector('.fin-tax-toggle');
-  if (nameEl) nameEl.innerHTML = escapeHtml(name) + weightLabel;
-  if (amtEl)  amtEl.textContent  = financeFmt(amt);
-  if (taxEl)  { taxEl.textContent = taxable ? 'T' : 'NT'; taxEl.className = `fin-tax-toggle ${taxable?'tax-on':'tax-off'}`; }
-  editRow.classList.add('hidden');
-  displayRow?.classList.remove('hidden');
-  financeEditStickyUpdate();
-}
 
 function financeEditItemDelete(btn) {
   const editRow = btn.closest('.edit-item-inline');
@@ -4007,54 +4082,15 @@ function financeEditMergeDupes(name) {
   financeEditStickyUpdate();
 }
 
-function financeEditStickyUpdate() {
-  let sum = 0;
-  document.querySelectorAll('#edit-fin-item-lines [data-role="item-amt"]').forEach(el => { sum += Number(el.value)||0; });
-  const tax = Number(document.getElementById('edit-fin-tax')?.value) || 0;
-  const tip = Number(document.getElementById('edit-fin-tip')?.value) || 0;
-  const totalHidden = document.getElementById('edit-fin-total');
-  const display     = document.getElementById('edit-total-display');
-  const computed    = parseFloat((sum + tax + tip).toFixed(2));
-  if (totalHidden) totalHidden.value = computed || sum;
-  if (display) display.textContent = financeFmt(computed || sum);
-}
 
 function financeEditAdjSum() {
   financeEditStickyUpdate();
 }
-function financeEditSplitLineHtml(split={cat:'groceries',amount:''}){ return `<div class="split-line"><select class="form-select" data-role="edit-cat" onchange="financeEditUpdateTally()">${FINANCE_CATS.map(c=>`<option value="${c.id}" ${split.cat===c.id?'selected':''}>${c.emoji} ${escapeHtml(c.label)}</option>`).join('')}</select><input class="form-input" type="number" step="0.01" data-role="edit-amt" value="${Number(split.amount||0)||''}" oninput="financeEditUpdateTally()" placeholder="0.00"><button class="small-btn" type="button" onclick="this.closest('.split-line').remove(); financeEditUpdateTally();">×</button></div>`; }
+function financeEditSplitLineHtml(split={cat:'groceries',amount:''}){ return `<div class="split-line"><select class="form-select" data-role="edit-cat" onchange="financeEditUpdateTally()">${FINANCE_CATS.map(c=>`<option value="${c.id}" ${split.cat===c.id?'selected':''}>${c.emoji} ${escapeHtml(c.label)}</option>`).join('')}</select><input class="form-input" type="number" step="0.01" inputmode="decimal" data-role="edit-amt" value="${Number(split.amount||0)||''}" oninput="financeEditUpdateTally()" placeholder="0.00"><button class="small-btn" type="button" onclick="this.closest('.split-line').remove(); financeEditUpdateTally();">×</button></div>`; }
 
 function financeEditItemsAutoSum() { financeEditStickyUpdate(); }
 function financeEditSetSplitMode(mode){ financeEditSplitMode=mode; financeRenderHistory(); setTimeout(financeEditUpdateTally,0); }
 function financeEditAddSplitLine(){ const wrap=document.getElementById('edit-fin-split-lines'); if(!wrap) return; wrap.insertAdjacentHTML('beforeend', financeEditSplitLineHtml()); financeEditUpdateTally(); }
-function financeEditAddItemLine() {
-  // Adds a new ungrouped item — expanded for immediate edit
-  const wrap = document.getElementById('edit-fin-item-lines');
-  if (!wrap) return;
-  const cat = 'groceries';
-  const taxable = itemTaxDefault(cat);
-  // Create a mini group "New item" at the bottom
-  const div = document.createElement('div');
-  div.className = 'edit-item-group';
-  div.innerHTML = `
-    <div class="edit-item-inline" style="padding:10px 12px;">
-      <div class="edit-item-inline-fields">
-        <div class="form-group" style="margin:0;flex:1;min-width:120px;"><label class="form-label">Name</label>
-          <input class="form-input" data-role="item-name" placeholder="Item name" /></div>
-        <div class="form-group" style="margin:0;width:90px;"><label class="form-label">Price</label>
-          <input class="form-input" type="number" step="0.01" data-role="item-amt" placeholder="0.00" oninput="financeEditItemsAutoSum(); financeEditStickyUpdate()" /></div>
-        <div class="form-group" style="margin:0;"><label class="form-label">Category</label>
-          <select class="form-select" data-role="item-cat" onchange="financeItemCatChanged(this)">${financeItemCatOpts(cat)}</select></div>
-        <div class="form-group" style="margin:0;"><label class="form-label">Tax</label>
-          <button class="small-btn fin-tax-toggle ${taxable?'tax-on':'tax-off'}" data-role="item-taxable" data-taxable="${taxable}" type="button" onclick="financeToggleItemTax(this)">${taxable?'T':'NT'}</button></div>
-      </div>
-      <div style="display:flex;gap:6px;margin-top:6px;justify-content:flex-end;">
-        <button class="small-btn danger-btn" type="button" onclick="this.closest('.edit-item-group').remove(); financeEditStickyUpdate();">Remove</button>
-      </div>
-    </div>`;
-  wrap.appendChild(div);
-  div.querySelector('[data-role="item-name"]')?.focus();
-}
 function financeEditUpdateTally(){ const total=Number(document.getElementById('edit-fin-total')?.value||0); let alloc=0; document.querySelectorAll('#edit-fin-split-lines [data-role="edit-amt"]').forEach(el=>alloc+=Number(el.value||0)); const rem=total-alloc; const a=document.getElementById('edit-fin-tally-alloc'); const r=document.getElementById('edit-fin-tally-rem'); if(a) a.textContent=financeFmt(alloc); if(r){ r.textContent=`Remaining: ${financeFmt(rem)}`; r.style.color=Math.abs(rem)<.02?'var(--success)':rem<0?'var(--danger)':'var(--muted)'; } }
 function financeStartEditTransaction(id){
   const t = financeState.transactions.find(x => x.id === id);
@@ -4284,7 +4320,7 @@ async function financeAutoLogSubscriptions() {
 
   // Show a confirmation toast for all due subscriptions
   const names = toLog.map(s => `${s.name} (${financeFmt(s.amount)})`).join(', ');
-  const confirmed = confirm(`Auto-log ${toLog.length} subscription${toLog.length>1?'s':''} for this billing period?\n\n${names}`);
+  const confirmed = await appConfirm(`Auto-log ${toLog.length} subscription${toLog.length>1?'s':''} for this billing period?`, { detail: names, okText: 'Log them' });
   if (!confirmed) return;
 
   for (const sub of toLog) {
@@ -4651,6 +4687,8 @@ function toggleTheme() {
   const next = current === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   localStorage.setItem('app-theme', next);
+  // Match the phone's status bar to the chosen theme
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', next === 'dark' ? '#111113' : '#f9f8f4'));
 }
 
 // ══════════════════════════════════════════════
@@ -5002,8 +5040,8 @@ financeTransactionCard = function(t) {
   // Item-level count badges (shown on sub line)
   const returnedCount = returnedItemNames.size - (returnedItemNames.has('__whole__') ? 1 : 0);
   const pmCount = Object.keys(priceMatchedItems).filter(k => k !== '__whole__').length;
-  const returnSummary = returnedCount > 0 ? ` <span class="badge badge-returned" style="font-size:9px;">↩ ${returnedCount} returned</span>` : '';
-  const pmSummary     = pmCount > 0       ? ` <span class="badge badge-pricematch" style="font-size:9px;">💲 ${pmCount} price matched</span>` : '';
+  const returnSummary = returnedCount > 0 ? ` <span class="badge badge-returned text-micro">↩ ${returnedCount} returned</span>` : '';
+  const pmSummary     = pmCount > 0       ? ` <span class="badge badge-pricematch text-micro">💲 ${pmCount} price matched</span>` : '';
 
   const itemBadge = namedItems.length
     ? `<button class="tx-items-badge" type="button" onclick="financeToggleItemList('${t.id}',this)">${namedItems.length} item${namedItems.length>1?'s':''}</button>${returnSummary}${pmSummary}`
@@ -5037,11 +5075,11 @@ financeTransactionCard = function(t) {
         const pmRefund     = priceMatchedItems[itemLower];
         const effectiveAmt = pmRefund ? parseFloat((s.amount - pmRefund).toFixed(2)) : s.amount;
         const retBadge = isFullyReturned
-          ? ' <span class="badge badge-returned" style="font-size:9px;">↩ Returned</span>'
+          ? ' <span class="badge badge-returned text-micro">↩ Returned</span>'
           : isPartiallyReturned
-            ? ` <span class="badge badge-returned" style="font-size:9px;">↩ ${returnedQty} of ${originalQty} returned</span>`
+            ? ` <span class="badge badge-returned text-micro">↩ ${returnedQty} of ${originalQty} returned</span>`
             : '';
-        const pmBadge  = pmRefund   ? ` <span class="badge badge-pricematch" style="font-size:9px;">💲 Price Match</span>` : '';
+        const pmBadge  = pmRefund   ? ` <span class="badge badge-pricematch text-micro">💲 Price Match</span>` : '';
         const amtDisplay   = isFullyReturned
           ? `<span class="tx-item-amt-strike">${financeFmt(s.amount)}</span>`
           : isPartiallyReturned
@@ -5075,6 +5113,7 @@ financeTransactionCard = function(t) {
         : `<strong>${t.is_return ? '-' : ''}${financeFmt(displayTotal)}</strong>`}
       ${t.source === 'gas' ? '<span class="metric-sub">Edit in Gas History</span>' :
         `<div class="btn-row compact-actions">
+          ${!t.is_return ? `<button class="small-btn" type="button" onclick="financeStartReturn('${t.id}')" title="Return or price-match items from this purchase">↩ Return</button>` : ''}
           <button class="small-btn" type="button" onclick="financeStartEditTransaction('${t.id}')">Edit</button>
           <button class="small-btn danger-btn" type="button" onclick="softDeleteFinanceTx('${t.id}','${escapeHtml(t.store || 'transaction')}')">Delete</button>
         </div>`}
@@ -5731,15 +5770,15 @@ function receiptRenderReview(parsed) {
     </div>
     ${items.some(it => (it._editedCategory || it.category) === 'dining') ? `
     <div class="fin-tip-row" style="margin-bottom:8px;">
-      <label class="form-label" style="margin:0;white-space:nowrap;">Tip amount</label>
-      <input class="form-input fin-tax-input" type="number" step="0.01" min="0" id="rec-tip" placeholder="0.00" style="max-width:120px;" />
+      <label class="form-label m-0 nowrap">Tip amount</label>
+      <input class="form-input fin-tax-input" type="number" step="0.01" inputmode="decimal" min="0" id="rec-tip" placeholder="0.00" style="max-width:120px;" />
     </div>` : ''}`;
 
   // ── Manual tax entry if tax_total was null ──
   const taxInputHtml = taxTotal == null ? `
     <div class="receipt-tax-manual">
       <label for="rec-tax-manual">⚠ Tax not found — enter manually:</label>
-      <input class="form-input" type="number" step="0.01" min="0" id="rec-tax-manual"
+      <input class="form-input" type="number" step="0.01" inputmode="decimal" min="0" id="rec-tax-manual"
         placeholder="0.00" oninput="receiptRefreshGroups()" />
     </div>` : '';
 
@@ -5794,11 +5833,11 @@ function receiptRenderReview(parsed) {
               <input class="form-input receipt-manual-name" style="font-size:12px;padding:4px 7px;height:32px;min-width:80px;flex:1;"
                 value="${escapeHtml(item.name)}" placeholder="e.g. Tip"
                 oninput="receiptManualUpdate(${item._idx},'name',this.value)" />
-              <select class="receipt-item-cat-select" style="font-size:11px;"
+              <select class="receipt-item-cat-select text-micro"
                 onchange="receiptItemCatChange(${item._idx}, this.value)">
                 ${FINANCE_CATS.map(c => `<option value="${c.id}" ${c.id === (item._editedCategory || item.category) ? 'selected' : ''}>${c.emoji} ${c.label}</option>`).join('')}
               </select>
-              <select class="receipt-item-cat-select" style="font-size:11px;"
+              <select class="receipt-item-cat-select text-micro"
                 onchange="receiptManualUpdate(${item._idx},'subcat',this.value)">
                 <option value="food"    ${item.subcategory==='food'?'selected':''}>🍽 Food</option>
                 <option value="tip"     ${item.subcategory==='tip'?'selected':''}>💰 Tip</option>
@@ -5810,7 +5849,7 @@ function receiptRenderReview(parsed) {
             <div style="display:flex;align-items:center;gap:4px;">
               <span style="color:var(--muted);font-size:12px;">$</span>
               <input class="form-input receipt-manual-amount" style="font-size:13px;padding:4px 7px;height:32px;width:72px;text-align:right;"
-                type="number" step="0.01" min="0" value="${item.amount || ''}" placeholder="0.00"
+                type="number" step="0.01" inputmode="decimal" min="0" value="${item.amount || ''}" placeholder="0.00"
                 oninput="receiptManualUpdate(${item._idx},'amount',this.value)" />
             </div>
             <button class="small-btn danger-btn" style="padding:4px 8px;font-size:11px;"
@@ -5834,13 +5873,13 @@ function receiptRenderReview(parsed) {
           <div class="rec-row-bottom">
             <div class="rec-price-wrap">
               <span class="rec-label">$</span>
-              <input class="form-input rec-price-input" type="number" step="0.01"
+              <input class="form-input rec-price-input" type="number" step="0.01" inputmode="decimal"
                 value="${Math.abs(item.amount).toFixed(2)}"
                 data-item-idx="${item._idx}"
                 oninput="receiptItemPriceChange(${item._idx}, this.value, ${isDiscount})" />
             </div>
             ${isGrocery ? `<div class="rec-weight-wrap" id="rec-weight-wrap-${item._idx}">
-              <input class="form-input rec-weight-input" type="number" step="0.01" min="0"
+              <input class="form-input rec-weight-input" type="number" step="0.01" inputmode="decimal" min="0"
                 placeholder="weight" style="width:64px;"
                 value="${weightQty || ''}"
                 oninput="receiptWeightChanged(${item._idx}, this)" />
@@ -6565,7 +6604,7 @@ function settingsRenderExcludedCats() {
       <div class="settings-cat-section-label">Excluded from spending totals</div>
       <div class="settings-cat-grid">${excludedCats.map(pillHtml).join('')}</div>
     </div>` : ''}
-    <div class="metric-sub" style="margin-top:12px;">Check a category to move it to Excluded. Net Saved always reflects true total spend.</div>
+    <div class="metric-sub mt-12">Check a category to move it to Excluded. Net Saved always reflects true total spend.</div>
   `;
 }
 
@@ -6753,11 +6792,12 @@ function financeItemCalcTotal(inputOrLine) {
   let qty = parseFloat(qtyEl.value);
   const unitPrice = parseFloat(unitPriceEl.value);
 
+  // Treat an empty / in-progress qty as 1 for the math, but never write back into
+  // the box while typing — that's what stopped you from backspacing the "1".
+  // financeItemQtyBlur() tidies the value once you leave the field.
   if (!Number.isFinite(qty) || qty <= 0) qty = unit === 'lb' ? 0 : 1;
-  if (unit === 'each') {
-    qty = Math.max(1, Math.round(qty));
-    qtyEl.value = qty;
-  }
+  if (unit === 'each') qty = Math.max(1, Math.round(qty));
+  line.classList.toggle('multi', qty > 1);
 
   const total = Number.isFinite(unitPrice) && unitPrice > 0 ? qty * unitPrice : 0;
   totalEl.value = total > 0 ? total.toFixed(2) : '';
@@ -6849,28 +6889,28 @@ function financeEditAddItemLine() {
         </div>
         <div class="form-group" style="margin:0;width:80px;">
           <label class="form-label">Unit</label>
-          <div class="fil-unit-toggle" style="margin-top:2px;">
+          <div class="fil-unit-toggle mt-2">
             <button class="fil-unit-btn active" data-unit="each" type="button" onclick="financeItemUnitMode(this,'each')">each</button>
             <button class="fil-unit-btn" data-unit="lb" type="button" onclick="financeItemUnitMode(this,'lb')">lb</button>
           </div>
         </div>
         <div class="form-group" style="margin:0;width:65px;">
           <label class="form-label">Qty</label>
-          <input class="form-input" type="number" step="1" min="1" data-role="item-qty" value="1" oninput="financeItemCalcTotal(this)" />
+          <input class="form-input" type="number" inputmode="numeric" step="1" min="1" data-role="item-qty" value="1" onfocus="this.select()" oninput="financeItemCalcTotal(this)" onblur="financeItemQtyBlur(this)" />
         </div>
         <div class="form-group" style="margin:0;width:80px;">
           <label class="form-label">$/unit</label>
-          <input class="form-input" type="number" step="0.01" min="0" data-role="item-unit-price" placeholder="0.00" oninput="financeItemCalcTotal(this)" />
+          <input class="form-input" type="number" step="0.01" inputmode="decimal" min="0" data-role="item-unit-price" placeholder="0.00" oninput="financeItemCalcTotal(this)" />
         </div>
         <div class="form-group" style="margin:0;width:80px;">
           <label class="form-label">Total</label>
-          <input class="form-input" type="number" step="0.01" data-role="item-amt" placeholder="0.00" readonly style="opacity:0.7" />
+          <input class="form-input" type="number" step="0.01" inputmode="decimal" data-role="item-amt" placeholder="0.00" readonly style="opacity:0.7" />
         </div>
-        <div class="form-group" style="margin:0;">
+        <div class="form-group m-0">
           <label class="form-label">Category</label>
           <select class="form-select" data-role="item-cat" onchange="financeItemCatChanged(this)">${financeItemCatOpts(cat)}</select>
         </div>
-        <div class="form-group" style="margin:0;">
+        <div class="form-group m-0">
           <label class="form-label">Tax</label>
           <button class="small-btn fin-tax-toggle ${taxable ? 'tax-on' : 'tax-off'}" data-role="item-taxable" data-taxable="${taxable}" type="button" onclick="financeToggleItemTax(this)">${taxable ? 'T' : 'NT'}</button>
         </div>
@@ -6894,6 +6934,189 @@ financeSaveEditTransaction = async function(id) {
   return financeSaveEditTransactionOriginalForUnitFix(id);
 };
 
+/* =========================================================
+   UI refresh — bottom navigation, Home hero card, toasts,
+   Return-from-History (Dec 2026)
+   ========================================================= */
+
+// ── Bottom navigation ─────────────────────────────────────
+function navShowTopPanel(name) {
+  // Same as switchTab() minus the re-render, so finance pages render once.
+  document.querySelectorAll('.top-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-' + name)?.classList.add('active');
+}
+function navCloseSheets() {
+  ['sheet-add', 'sheet-more', 'sheet-backdrop'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+  document.getElementById('nav-fab')?.setAttribute('aria-expanded', 'false');
+  document.querySelector('.nav-btn[data-nav="more"]')?.setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('sheet-open');
+}
+function navToggleSheet(which) {
+  const sheet = document.getElementById('sheet-' + which);
+  const opening = sheet?.classList.contains('hidden');
+  navCloseSheets();
+  if (!opening || !sheet) return;
+  sheet.classList.remove('hidden');
+  document.getElementById('sheet-backdrop')?.classList.remove('hidden');
+  document.body.classList.add('sheet-open');
+  (which === 'add' ? document.getElementById('nav-fab') : document.querySelector('.nav-btn[data-nav="more"]'))
+    ?.setAttribute('aria-expanded', 'true');
+}
+function navGo(dest) {
+  navCloseSheets();
+  const financePages = { home: 'dashboard', history: 'history', budgets: 'budgets', subs: 'subs' };
+  if (financePages[dest]) {
+    navShowTopPanel('finance');
+    financeSwitch(financePages[dest]);
+  } else if (dest === 'scan') {
+    navShowTopPanel('finance');
+    receiptScanOpen();
+  } else if (dest.startsWith('add-')) {
+    navShowTopPanel('finance');
+    financeSwitch('add');
+    const type = dest.slice(4);
+    if (financeTxType !== type) financeSetTxType(type);
+    const focusId = type === 'income' ? 'fin-income-amount' : 'fin-store';
+    setTimeout(() => document.getElementById(focusId)?.focus({ preventScroll: true }), 50);
+  } else {
+    switchTab(dest); // gas, chat, settings
+  }
+  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+  navSyncActive();
+}
+function navSyncActive() {
+  const top = document.querySelector('.top-panel.active')?.id?.replace('tab-', '') || 'finance';
+  let key = 'more';
+  if (top === 'finance') {
+    key = { dashboard: 'home', history: 'history', budgets: 'budgets', add: 'add', scan: 'add' }[financeCurrentTab] || 'more';
+  }
+  document.querySelectorAll('.bottom-nav .nav-btn').forEach(b => b.classList.toggle('active', b.dataset.nav === key));
+  document.getElementById('nav-fab')?.classList.toggle('active', key === 'add');
+  const moreKey = top === 'finance' ? financeCurrentTab : top;
+  document.querySelectorAll('#sheet-more .sheet-row').forEach(r => r.classList.toggle('active', r.dataset.nav === moreKey));
+  updateStickyBar();
+}
+(function navWrap() {
+  const _fs = financeSwitch;
+  financeSwitch = function () { const r = _fs.apply(this, arguments); navSyncActive(); return r; };
+  const _st = switchTab;
+  switchTab = function () { const r = _st.apply(this, arguments); navSyncActive(); return r; };
+})();
+document.addEventListener('keydown', e => { if (e.key === 'Escape') navCloseSheets(); });
+
+// Month switcher only belongs on Home
+(function () {
+  const _usb = updateStickyBar;
+  updateStickyBar = function () {
+    _usb.apply(this, arguments);
+    const bar = document.getElementById('sticky-summary-bar');
+    if (!bar) return;
+    const onHome = document.getElementById('tab-finance')?.classList.contains('active') && financeCurrentTab === 'dashboard';
+    bar.classList.toggle('hidden', !currentUser || !onHome);
+    const now = new Date();
+    const isNow = financeMonth && financeMonth.getFullYear() === now.getFullYear() && financeMonth.getMonth() === now.getMonth();
+    document.getElementById('sticky-now-btn')?.classList.toggle('hidden', !!isNow);
+    const disc = document.getElementById('sticky-disc-btn');
+    if (disc) {
+      disc.textContent = financeDiscretionaryMode ? 'Discretionary' : 'All spending';
+      disc.title = financeDiscretionaryMode
+        ? 'Excluding the categories you hid in Settings. Tap to include everything.'
+        : 'Including every category. Tap to show discretionary only.';
+      disc.classList.toggle('active', !financeDiscretionaryMode);
+    }
+  };
+})();
+
+// Remember which Home sections you keep open
+document.querySelectorAll('details.dash-section[data-key]').forEach(d => {
+  const key = 'dash-open-' + d.dataset.key;
+  try { const v = localStorage.getItem(key); if (v !== null) d.open = v === '1'; } catch (e) {}
+  d.addEventListener('toggle', () => { try { localStorage.setItem(key, d.open ? '1' : '0'); } catch (e) {} });
+});
+
+// ── Start a return straight from a History card ───────────
+function financeReturnShowFinder(show) {
+  document.getElementById('fin-return-finder')?.classList.toggle('hidden', !show);
+  document.getElementById('fin-return-linked')?.classList.toggle('hidden', show);
+}
+function financeStartReturn(id) {
+  const t = financeState.transactions.find(x => String(x.id) === String(id));
+  if (!t) return;
+  navShowTopPanel('finance');
+  financeSwitch('add');
+  financeSetTxType('return');
+  const set = (elId, v) => { const el = document.getElementById(elId); if (el) el.value = v; };
+  set('fin-store', t.store || '');
+  set('fin-return-merchant-filter', t.store || '');
+  set('fin-return-month-filter', String(t.date || '').slice(0, 7));
+  set('fin-return-cat-filter', '');
+  set('fin-return-search-filter', '');
+  const showAll = document.getElementById('fin-return-show-all');
+  if (showAll) showAll.dataset.showAll = 'true';
+  financePopulateReturnLinks();
+  const sel = document.getElementById('fin-return-link');
+  if (sel) { sel.value = t.id; financeReturnItemsChanged(); }
+  const linked = document.getElementById('fin-return-linked');
+  if (linked) {
+    linked.innerHTML = `<div><div class="return-linked-title">${escapeHtml(t.store || 'Purchase')}</div>
+      <div class="metric-sub">${formatDateShort(t.date)} · ${financeFmt(financeTrueTotal(t))}</div></div>
+      <button class="link-btn" type="button" onclick="financeReturnShowFinder(true)">Change</button>`;
+  }
+  financeReturnShowFinder(false);
+  financeRenderMerchantChips();
+  financeProgressReveal();
+  window.scrollTo({ top: 0 });
+}
+(function () {
+  // Any other way into a return (the + menu, the type toggle) starts with the search open.
+  const _sett = financeSetTxType;
+  financeSetTxType = function (type) { const r = _sett.apply(this, arguments); financeReturnShowFinder(true); return r; };
+})();
+
+// ── Toasts + confirm dialog (replace browser alert/confirm pop-ups) ─────────
+function appToast(message, { error = false, ms = 3500 } = {}) {
+  let el = document.getElementById('app-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'app-toast';
+    el.className = 'app-toast';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.textContent = message;
+  el.classList.toggle('error', !!error);
+  el.classList.add('visible');
+  clearTimeout(appToast._t);
+  appToast._t = setTimeout(() => el.classList.remove('visible'), ms);
+}
+// Any leftover alert() calls become a non-blocking error toast.
+window.alert = msg => appToast(String(msg), { error: true });
+
+function appConfirm(message, { detail = '', okText = 'OK', cancelText = 'Cancel', danger = false } = {}) {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'app-dialog-backdrop';
+    wrap.innerHTML = `<div class="app-dialog" role="alertdialog" aria-modal="true">
+        <div class="app-dialog-msg"></div>
+        ${detail ? '<div class="app-dialog-detail"></div>' : ''}
+        <div class="app-dialog-actions">
+          <button type="button" class="small-btn" data-v="0">${escapeHtml(cancelText)}</button>
+          <button type="button" class="save-btn ${danger ? 'danger-btn' : ''}" data-v="1">${escapeHtml(okText)}</button>
+        </div></div>`;
+    wrap.querySelector('.app-dialog-msg').textContent = message;
+    if (detail) wrap.querySelector('.app-dialog-detail').textContent = detail;
+    const done = v => { wrap.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
+    const onKey = e => { if (e.key === 'Escape') done(false); };
+    wrap.addEventListener('click', e => {
+      if (e.target === wrap) return done(false);
+      const b = e.target.closest('button[data-v]'); if (b) done(b.dataset.v === '1');
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(wrap);
+    wrap.querySelector('button[data-v="1"]').focus();
+  });
+}
+
 </script>
 <!-- ── Drill-down modal (category or merchant) ── -->
 <div id="drilldown-modal" class="drilldown-overlay hidden" onclick="drilldownClose(event)">
@@ -6905,13 +7128,13 @@ financeSaveEditTransaction = async function(id) {
     <div class="drilldown-filters">
       <!-- Dropdowns: category + merchant side by side -->
       <div class="form-row" style="gap:10px;margin-bottom:10px;">
-        <div class="form-group" style="margin:0;flex:1;" id="drilldown-cat-wrap">
+        <div class="form-group m-0 flex-1" id="drilldown-cat-wrap">
           <label class="form-label">Category</label>
           <select class="form-select" id="drilldown-cat-select" onchange="drilldownRender()">
             <option value="">All categories</option>
           </select>
         </div>
-        <div class="form-group" style="margin:0;flex:1;" id="drilldown-merchant-wrap">
+        <div class="form-group m-0 flex-1" id="drilldown-merchant-wrap">
           <label class="form-label">Merchant</label>
           <select class="form-select" id="drilldown-merchant-select" onchange="drilldownRender()">
             <option value="">All merchants</option>
@@ -6919,12 +7142,12 @@ financeSaveEditTransaction = async function(id) {
         </div>
       </div>
       <!-- Date range -->
-      <div class="drilldown-filter-row" style="margin-top:10px;">
-        <div class="form-group" style="margin:0;flex:1;">
+      <div class="drilldown-filter-row mt-10">
+        <div class="form-group m-0 flex-1">
           <label class="form-label">From</label>
           <input class="form-input" type="date" id="drilldown-from" oninput="drilldownRender()" />
         </div>
-        <div class="form-group" style="margin:0;flex:1;">
+        <div class="form-group m-0 flex-1">
           <label class="form-label">To</label>
           <input class="form-input" type="date" id="drilldown-to" oninput="drilldownRender()" />
         </div>
