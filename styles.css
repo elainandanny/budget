@@ -3732,3 +3732,15 @@ body.item-card-open .bottom-nav { display: none; }
 .by-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; margin-top: 4px; }
 .by-months span { text-align: center; font-size: 10.5px; color: var(--muted); }
 .by-months span.current { color: var(--text); font-weight: 800; }
+
+/* ── Smarter budget suggestions + history ── */
+.budget-rec-checkin { font-size: 12.5px; color: var(--muted); margin: 4px 0 8px; }
+.budget-rec-checkin .due { color: var(--text); font-weight: 700; }
+.budget-rec-cat { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.budget-rec-hits { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.budget-rec-foot { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+.by-tip { border: 0; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 700; }
+.by-dot.pre { opacity: 0; }
+.by-dot.nobudget { background: transparent; border-style: dashed; opacity: .5; }
+.by-plot .by-bar.inactive { opacity: .25; }
+.by-months span.inactive { opacity: .4; }
