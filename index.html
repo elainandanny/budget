@@ -3821,17 +3821,7 @@ function financeRenderCalendar(){
     cells.push(`<button class="calendar-day ${muted?'muted':''} ${lv?'lv'+lv:''} ${amt < -0.004 ? 'neg' : ''} ${key===todayKey?'today':''} ${key>todayKey?'future':''} ${selected?'selected':''}" type="button" aria-label="${label}" onclick="financeSelectCalendarDate('${key}')"><span class="cal-num">${d.getDate()}</span>${amtHtml}</button>`);
   }
 
-  // One summary line: month total · spending days · average per day · biggest day
-  let sumEl = document.getElementById('finance-calendar-summary');
-  if (!sumEl) { sumEl = document.createElement('div'); sumEl.id = 'finance-calendar-summary'; sumEl.className = 'calendar-summary'; grid.parentNode.insertBefore(sumEl, grid); }
-  const total = [...dayAmt.values()].reduce((a, b) => a + b, 0);
-  const isThisMonth = monthKey === todayKey.slice(0, 7);
-  const elapsed = isThisMonth ? Number(todayKey.slice(8, 10)) : (monthKey < todayKey.slice(0, 7) ? daysInMonth : 0);
-  const biggest = spendDays.reduce((a, b) => (!a || b[1] > a[1]) ? b : a, null);
-  const excludedOn = financeDiscretionaryMode && financeExcludedCats().size > 0;
-  sumEl.innerHTML = spendDays.length
-    ? `<span class="cal-sum-total"><strong>${financeFmt(total)}</strong>${excludedOn ? '<em>discretionary</em>' : ''}</span><span>${spendDays.length} day${spendDays.length === 1 ? '' : 's'}${elapsed ? ` · avg ${financeFmt(total / elapsed).replace(/\.\d\d$/, '')}/day` : ''}${biggest ? ` · top ${new Date(biggest[0] + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}</span>`
-    : '<span>No spending this month</span>';
+  document.getElementById('finance-calendar-summary')?.remove();
   grid.innerHTML = cells.join('');
   const monthPrefix = `${y}-${String(m+1).padStart(2,'0')}`;
   const defaultDate = financeSelectedCalendarDate || [...byDate.keys()].filter(k=>k.startsWith(monthPrefix)).sort().pop() || '';
