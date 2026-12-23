@@ -3596,3 +3596,12 @@ body.item-card-open .bottom-nav { display: none; }
 .chat-hints { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--sp-2) 0; }
 .chat-hints.hidden { display: none; }
 #chat-question { resize: none; min-height: 44px; }
+
+/* ── Receipt scan usage ── */
+.receipt-usage-line{margin:10px 2px 4px;font-size:11.5px;color:var(--muted);text-align:center;}
+.receipt-usage-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:8px 0;border-bottom:1px solid var(--border,#eee);font-size:13px;color:var(--text,inherit);}
+.receipt-usage-row:last-of-type{border-bottom:0;}
+.receipt-usage-row > span:last-child{text-align:right;}
+.receipt-usage-row small{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px;}
+.receipt-usage-note{font-size:11px;color:var(--muted);margin-top:8px;}
+.receipt-usage-row > span:first-child{white-space:nowrap;}
