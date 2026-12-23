@@ -3628,3 +3628,15 @@ body.item-card-open .bottom-nav { display: none; }
 @keyframes sheet-drop { from { transform: translateY(-40px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .app-sheet.app-sheet--top { animation: none; } }
 .receipt-paste-text { min-height: 130px; }
+
+/* ── Item search ── */
+.history-cal-search { margin: 0 0 10px; }
+#finance-history:has(#history-calendar.hidden) .history-cal-search { display: none; }
+.item-search-card { background: var(--card, #fff); border: 1px solid var(--border); border-radius: 14px; padding: 4px 14px; margin: 0 0 12px; }
+.item-search-row { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.item-search-row:last-of-type { border-bottom: 0; }
+.item-search-name { font-weight: 700; font-size: 14.5px; }
+.item-search-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.item-search-more { font-size: 12px; color: var(--muted); padding: 0 0 10px; }
+.tx-hits { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 12px; color: var(--text, inherit); }
+.tx-hits span { background: var(--accent-soft, rgba(232,200,64,0.18)); border-radius: 6px; padding: 1px 6px; }

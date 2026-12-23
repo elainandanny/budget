@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.17" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.18" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -246,6 +246,10 @@
             <button class="seg-btn active" id="history-view-calendar" type="button" onclick="historySetView('calendar')">Calendar</button>
             <button class="seg-btn" id="history-view-list" type="button" onclick="historySetView('list')">List</button>
           </div>
+          <label class="search-field history-cal-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input class="form-input" id="fin-history-search-cal" type="search" oninput="historySearchFromCalendar(this)" placeholder="Search item, store, note" aria-label="Search history">
+          </label>
           <div id="history-calendar" class="history-calendar">
             <div class="calendar-head">
               <button class="sticky-month-btn" type="button" onclick="financeChangeCalendarMonth(-1)" aria-label="Previous month">‹</button>
@@ -259,7 +263,7 @@
           <div class="history-toolbar">
             <label class="search-field">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-              <input class="form-input" id="fin-history-search" type="search" oninput="financeRenderHistory()" placeholder="Search store, note, category" aria-label="Search history">
+              <input class="form-input" id="fin-history-search" type="search" oninput="financeRenderHistory()" placeholder="Search item, store, note" aria-label="Search history">
             </label>
             <button class="icon-btn" id="finance-history-filter-toggle-btn" type="button" onclick="financeToggleHistoryFilters()" aria-label="Filters" aria-expanded="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="icon-btn-badge hidden" id="finance-history-filter-count"></span></button>
@@ -3837,7 +3841,7 @@ function financeHistoryFilterState(){
 function financeHistoryRows(){
   const f=financeHistoryFilterState();
   let rows=financeAllTransactions().filter(t=>{
-    if(f.search){ const text=[t.store,t.notes,t.payment,t.is_return?'return':'expense',t.source==='gas'?'gas import':'',...(t.splits||[]).flatMap(s=>[s.cat,financeCat(s.cat).label,s.subcat])].join(' ').toLowerCase(); if(!text.includes(f.search)) return false; }
+    if(f.search){ const text=[t.store,t.notes,t.payment,t.is_return?'return':'expense',t.source==='gas'?'gas import':'',...(t.splits||[]).flatMap(s=>[s.cat,financeCat(s.cat).label,s.subcat,s.name||''])].join(' ').toLowerCase(); if(!text.includes(f.search)) return false; }
     if(f.merchant && t.store!==f.merchant) return false;
     if(f.cat && !(t.splits||[]).some(s=>s.cat===f.cat)) return false;
     if(f.type==='expense' && (t.is_return || t.source==='gas')) return false;
@@ -9575,6 +9579,96 @@ function receiptPasteProcess() {
   receiptQueueShowReview(0);
   appToast(`${parsedList.length} receipts pasted — review each one, then Submit`);
 }
+
+// ── Item search in History ─────────────────────────────
+// Typing in History search now matches item names too. When items match, a summary
+// card shows how often you bought them, what you paid and where it was cheapest,
+// and each matching purchase shows which items matched.
+function historySearchFromCalendar(input) {
+  const v = input.value;
+  input.value = '';
+  historySetView('list');
+  const s = document.getElementById('fin-history-search');
+  if (!s) return;
+  s.value = v;
+  s.focus({ preventScroll: true });
+  try { s.setSelectionRange(v.length, v.length); } catch {}
+  financeRenderHistory();
+}
+
+function financeItemSearchTerm() {
+  return (document.getElementById('fin-history-search')?.value || '').trim().toLowerCase();
+}
+
+function financeItemHits(t, term) {
+  if (!term) return [];
+  return (t.splits || []).filter(s => s.name && String(s.name).toLowerCase().includes(term));
+}
+
+// Price per unit before tax: stored unit_price, else amount ÷ qty
+function financeItemUnitPrice(s) {
+  const q = Number(s.qty) > 0 ? Number(s.qty) : 1;
+  const up = Number(s.unit_price);
+  return up > 0 ? up : Number(s.amount || 0) / q;
+}
+
+function financeItemSearchSummaryHtml(rows, term) {
+  const groups = new Map();
+  rows.forEach(t => financeItemHits(t, term).forEach(s => {
+    const key = String(s.name).trim().toLowerCase();
+    if (!groups.has(key)) groups.set(key, { name: String(s.name).trim(), buys: [] });
+    groups.get(key).buys.push({ t, s });
+  }));
+  if (!groups.size) return '';
+  const list = [...groups.values()].sort((a, b) => b.buys.length - a.buys.length);
+  const shown = list.slice(0, 4);
+  const lines = shown.map(g => {
+    const unit = g.buys.some(b => (b.s.unit || 'each') !== 'each') ? (g.buys.find(b => b.s.unit && b.s.unit !== 'each').s.unit) : 'each';
+    const prices = g.buys.map(b => ({ p: financeItemUnitPrice(b.s), b }));
+    const min = prices.reduce((a, b) => b.p < a.p ? b : a);
+    const max = Math.max(...prices.map(x => x.p));
+    const spent = g.buys.reduce((sum, b) => sum + Number(b.s.amount || 0) * (b.t.is_return ? -1 : 1), 0);
+    const last = g.buys.reduce((a, b) => String(b.t.date) > String(a.t.date) ? b : a);
+    const per = unit === 'each' ? 'ea' : unit;
+    const range = Math.abs(max - min.p) < 0.005 ? `${financeFmt(min.p)}/${per}` : `${financeFmt(min.p)}–${financeFmt(max)}/${per}`;
+    return `<div class="item-search-row">
+      <div class="item-search-name">${escapeHtml(g.name)}</div>
+      <div class="item-search-meta">${g.buys.length}× · ${financeFmt(spent)} total · ${range}</div>
+      <div class="item-search-meta">Cheapest: ${escapeHtml(min.b.t.store || '—')} ${financeFmt(min.p)} (${formatDateShort(min.b.t.date)}) · Last: ${formatDateShort(last.t.date)}</div>
+    </div>`;
+  }).join('');
+  const more = list.length > shown.length ? `<div class="item-search-more">+${list.length - shown.length} more matching item${list.length - shown.length === 1 ? '' : 's'}</div>` : '';
+  return `<div class="item-search-card">${lines}${more}</div>`;
+}
+
+(function () {
+  const _render = financeRenderHistory;
+  financeRenderHistory = function () {
+    _render.apply(this, arguments);
+    const term = financeItemSearchTerm();
+    const el = document.getElementById('finance-history-list');
+    if (!term || !el) return;
+    const html = financeItemSearchSummaryHtml(financeHistoryRows(), term);
+    if (html) el.insertAdjacentHTML('afterbegin', html);
+  };
+  const _card = financeTransactionCard;
+  financeTransactionCard = function (t) {
+    const html = _card.apply(this, arguments);
+    const term = financeHistoryView === 'list' ? financeItemSearchTerm() : '';
+    const hits = financeItemHits(t, term);
+    if (!hits.length) return html;
+    const line = `<div class="tx-hits">${hits.slice(0, 3).map(s => {
+      const q = Number(s.qty) || 1;
+      const qty = (s.unit && s.unit !== 'each') ? ` ${q} ${s.unit}` : (q > 1 ? ` ×${q}` : '');
+      return `<span>🔎 ${escapeHtml(s.name)}${qty} · ${financeFmt(s.amount)}</span>`;
+    }).join('')}${hits.length > 3 ? `<span>+${hits.length - 3} more</span>` : ''}</div>`;
+    // Put it right after the card's title/date column
+    const i = html.indexOf('<div class="tx-sub">');
+    if (i < 0) return html + line;
+    const end = html.indexOf('</div>', i);
+    return end < 0 ? html + line : html.slice(0, end + 6) + line + html.slice(end + 6);
+  };
+})();
 
 </script>
 <!-- ── Drill-down modal (category or merchant) ── -->
