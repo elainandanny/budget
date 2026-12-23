@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.20" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.21" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -290,7 +290,7 @@
 
         <div id="finance-budgets" class="finance-panel">
 <div class="chart-card"><div class="section-title">Monthly limit</div><div id="finance-budget-overview"></div><details class="cat-budget-edit limit-edit"><summary class="small-btn">Change limit</summary><div class="form-row"><div class="form-group"><label class="form-label" for="fin-budget-input">Monthly limit</label><input class="form-input" type="number" step="1" inputmode="numeric" id="fin-budget-input" placeholder="3500"></div><div class="form-group align-end"><button class="save-btn" type="button" onclick="financeSaveBudgetLimit()">Save limit</button></div></div></details><span class="save-msg" id="fin-budget-msg"></span></div>
-          <div class="chart-card" id="finance-category-budget-card"><div class="section-title">Category budgets</div><div class="category-budget-body"><div class="ring-grid" id="finance-category-rings"></div><details class="cat-budget-edit" id="finance-category-budget-edit"><summary class="small-btn" onclick="this.parentElement.dataset.touched='1'">Edit category budgets</summary><div class="budget-list" id="finance-category-budgets"></div><button class="save-btn" type="button" onclick="financeSaveCategoryBudgets()">Save category budgets</button><span class="save-msg" id="fin-cat-budget-msg"></span></details></div></div>
+          <div class="chart-card" id="finance-category-budget-card"><div class="cb-head"><div class="section-title">Category budgets</div><div class="seg-toggle seg-mini" role="group" aria-label="Budget period"><button class="seg-btn active" id="cb-view-month" type="button" onclick="budgetsSetView('month')">Month</button><button class="seg-btn" id="cb-view-year" type="button" onclick="budgetsSetView('year')">Year</button></div></div><div id="finance-budget-year" class="hidden"></div><div class="category-budget-body"><div class="ring-grid" id="finance-category-rings"></div><details class="cat-budget-edit" id="finance-category-budget-edit"><summary class="small-btn" onclick="this.parentElement.dataset.touched='1'">Edit category budgets</summary><div class="budget-list" id="finance-category-budgets"></div><button class="save-btn" type="button" onclick="financeSaveCategoryBudgets()">Save category budgets</button><span class="save-msg" id="fin-cat-budget-msg"></span></details></div></div>
           <div class="list-group">
             <button type="button" class="list-row" onclick="budgetsOpen('income')"><span class="list-row-label">Income this month</span><span class="list-row-value" id="budgets-row-income"></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
             <button type="button" class="list-row" onclick="budgetsOpen('rec')"><span class="list-row-label">Smart recommendation</span><span class="list-row-value" id=""></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -7648,7 +7648,7 @@ financeRenderCategoryBreakdown = function (txs) {
     const wrap = document.getElementById('finance-category-rings');
     if (!wrap) return;
     const now = new Date();
-    const totals = financeCategoryTotals(financeForMonth(financeAllTransactions(), now.getFullYear(), now.getMonth()));
+    const totals = financeCategoryTotalsRaw(financeForMonth(financeAllTransactions(), now.getFullYear(), now.getMonth()));
     const budgets = financeState.settings.category_budgets || {};
     const ids = Object.keys(budgets).filter(id => Number(budgets[id]) > 0)
       .sort((a, b) => (Math.max(0, totals[b] || 0) / budgets[b]) - (Math.max(0, totals[a] || 0) / budgets[a]));
@@ -9712,6 +9712,153 @@ function financeItemSearchSummaryHtml(rows, term) {
 (function () {
   const _set = financeSetDiscretionary;
   financeSetDiscretionary = function () { const r = _set.apply(this, arguments); try { financeRenderCalendar(); } catch {} return r; };
+})();
+
+// ── Budgets: Year view ─────────────────────────────────
+// Month shows this month's rings. Year shows, for the chosen year:
+//  • year-to-date spend vs budget, the pace to Dec 31, and how many months stayed under the limit
+//  • a 12-month bar chart against the monthly limit
+//  • per category: year-to-date vs budget, one dot per month (under / over), average per month,
+//    and a suggested budget when the current one keeps missing
+//  • spending in categories that have no budget
+let budgetsView = 'month';
+let budgetsYear = new Date().getFullYear();
+
+function budgetsSetView(view) {
+  budgetsView = view === 'year' ? 'year' : 'month';
+  document.getElementById('cb-view-month')?.classList.toggle('active', budgetsView === 'month');
+  document.getElementById('cb-view-year')?.classList.toggle('active', budgetsView === 'year');
+  document.querySelector('#finance-category-budget-card .category-budget-body')?.classList.toggle('hidden', budgetsView === 'year');
+  document.getElementById('finance-budget-year')?.classList.toggle('hidden', budgetsView !== 'year');
+  if (budgetsView === 'year') budgetsRenderYear();
+}
+function budgetsChangeYear(delta) { budgetsYear += delta; budgetsRenderYear(); }
+
+function budgetsRoundUp(v) { return v <= 0 ? 0 : v < 50 ? Math.ceil(v / 5) * 5 : v < 500 ? Math.ceil(v / 10) * 10 : Math.ceil(v / 50) * 50; }
+function budgetsShort(v) { const a = Math.abs(v); return (v < 0 ? '−' : '') + '$' + (a >= 1000 ? (a / 1000).toFixed(a >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : Math.round(a)); }
+
+function budgetsRenderYear() {
+  const el = document.getElementById('finance-budget-year');
+  if (!el || budgetsView !== 'year') return;
+  const all = financeAllTransactions();
+  const now = new Date();
+  const thisYear = now.getFullYear();
+  const firstYear = all.reduce((y, t) => Math.min(y, Number(String(t.date || '').slice(0, 4)) || y), thisYear);
+  budgetsYear = Math.min(thisYear, Math.max(firstYear, budgetsYear));
+  const Y = budgetsYear;
+  const isCurrent = Y === thisYear;
+  const lastMonth = isCurrent ? now.getMonth() : 11;                 // last month that has started
+  const dayFrac = isCurrent ? now.getDate() / new Date(Y, now.getMonth() + 1, 0).getDate() : 1;
+  const monthsElapsed = isCurrent ? now.getMonth() + dayFrac : 12;   // e.g. 11.7 on Dec 22
+  const startOfYear = new Date(Y, 0, 1), endOfYear = new Date(Y + 1, 0, 1);
+  const yearFrac = isCurrent ? (now - startOfYear) / (endOfYear - startOfYear) : 1;
+
+  const budgets = financeState.settings.category_budgets || {};
+  const budgetIds = Object.keys(budgets).filter(id => Number(budgets[id]) > 0);
+  const limit = Number(financeState.settings.monthly_limit || 0);
+
+  // Per month: total spend (all spending, like the Monthly limit card) and per-category totals
+  const months = [];
+  for (let m = 0; m < 12; m++) {
+    const tx = financeForMonth(all, Y, m);
+    months.push({ m, total: financeNetSpentFull(tx), cats: financeCategoryTotalsRaw(tx), started: m <= lastMonth, current: isCurrent && m === now.getMonth() });
+  }
+  const ytd = months.reduce((s, x) => s + (x.started ? x.total : 0), 0);
+  const fullMonths = months.filter(x => x.started && !x.current);
+  const underMonths = limit ? fullMonths.filter(x => x.total <= limit).length : 0;
+  const pace = yearFrac > 0.02 ? ytd / yearFrac : ytd;
+  const avgMonth = monthsElapsed ? ytd / monthsElapsed : 0;
+  const biggest = months.filter(x => x.started).reduce((a, b) => (!a || b.total > a.total) ? b : a, null);
+  const mName = m => new Date(Y, m, 1).toLocaleDateString(undefined, { month: 'short' });
+
+  // Same period last year, for comparison
+  const lastYearTx = all.filter(t => { const d = String(t.date || ''); return d.startsWith(String(Y - 1)) && (!isCurrent || d.slice(5) <= toDateKey(now).slice(5)); });
+  const lastYtd = financeNetSpentFull(lastYearTx);
+  const vsLast = lastYearTx.length ? ytd - lastYtd : null;
+
+  // ── Summary
+  const summary = `<div class="by-summary">
+    <div class="by-big"><span class="by-label">${isCurrent ? `${Y} so far` : `${Y} total`}</span><strong>${financeFmt(ytd)}</strong>
+      ${limit ? `<span class="by-sub">of ${financeFmt(limit * monthsElapsed)} budget · ${Math.round(ytd / (limit * monthsElapsed) * 100)}%</span>` : ''}</div>
+    <div class="by-stats">
+      ${isCurrent ? `<div><span>On pace for</span><strong>${budgetsShort(pace)}</strong></div>` : ''}
+      <div><span>Avg / month</span><strong>${budgetsShort(avgMonth)}</strong></div>
+      ${limit && fullMonths.length ? `<div><span>Under limit</span><strong>${underMonths} of ${fullMonths.length} mo</strong></div>` : ''}
+      ${vsLast != null ? `<div><span>vs ${Y - 1}${isCurrent ? ' (same date)' : ''}</span><strong class="${vsLast > 0 ? 'danger-text' : 'by-good'}">${vsLast > 0 ? '▲' : '▼'} ${budgetsShort(Math.abs(vsLast))}</strong></div>` : ''}
+    </div>
+  </div>`;
+
+  // ── 12-month bars vs the monthly limit
+  const maxBar = Math.max(limit, ...months.map(x => x.total), 1);
+  const bars = `<div class="by-chart" role="img" aria-label="Spending by month in ${Y}${limit ? ', limit ' + financeFmt(limit) : ''}: ${months.filter(x => x.started).map(x => mName(x.m) + ' ' + financeFmt(x.total)).join(', ')}">
+    <div class="by-plot">
+      ${limit ? `<div class="by-limit" style="bottom:${limit / maxBar * 100}%"><span>limit ${budgetsShort(limit)}</span></div>` : ''}
+      ${months.map(x => `<div class="by-bar ${limit && x.total > limit ? 'over' : ''} ${x.current ? 'current' : ''}" style="height:${x.started && x.total > 0 ? Math.max(2, x.total / maxBar * 100) : 0}%"></div>`).join('')}
+    </div>
+    <div class="by-months">${months.map(x => `<span class="${x.current ? 'current' : ''}">${mName(x.m).slice(0, 1)}</span>`).join('')}</div>
+  </div>
+  ${biggest && biggest.total > 0 ? `<div class="by-note">Biggest month: ${new Date(Y, biggest.m, 1).toLocaleDateString(undefined, { month: 'long' })} · ${financeFmt(biggest.total)}</div>` : ''}`;
+
+  // ── Category rows
+  const rows = budgetIds.map(id => {
+    const b = Number(budgets[id]);
+    const spent = months.reduce((s, x) => s + (x.started ? Math.max(0, x.cats[id] || 0) : 0), 0);
+    const ytdBudget = b * monthsElapsed;
+    const overMonths = fullMonths.filter(x => (x.cats[id] || 0) > b).length;
+    const avg = monthsElapsed ? spent / monthsElapsed : 0;
+    let tip = '';
+    if (fullMonths.length >= 3) {
+      if (overMonths >= Math.ceil(fullMonths.length / 2) && avg > b * 1.1) tip = `<span class="by-tip up">Try ${financeFmt(budgetsRoundUp(avg)).replace('.00', '')}/mo</span>`;
+      else if (overMonths === 0 && avg > 0 && avg < b * 0.5 && b - budgetsRoundUp(avg * 1.2) >= 5) tip = `<span class="by-tip down">Could be ${financeFmt(Math.max(5, budgetsRoundUp(avg * 1.2))).replace('.00', '')}/mo</span>`;
+    }
+    return { id, b, spent, ytdBudget, overMonths, avg, tip, pct: ytdBudget ? spent / ytdBudget : 0 };
+  }).sort((a, b) => b.pct - a.pct);
+
+  const dots = id => months.map(x => {
+    if (!x.started) return '<i class="by-dot future"></i>';
+    const v = x.cats[id] || 0, b = Number(budgets[id]);
+    const cls = x.current ? (v > b ? 'over now' : 'now') : v > b ? 'over' : v > 0 ? 'under' : 'zero';
+    return `<i class="by-dot ${cls}" title="${mName(x.m)} ${financeFmt(v)}"></i>`;
+  }).join('');
+
+  const catRows = rows.length ? rows.map(r => {
+    const c = financeCat(r.id);
+    const over = r.spent > r.ytdBudget;
+    return `<div class="by-row">
+      <div class="by-row-top">
+        <span class="tx-dot" style="background:${c.color}"></span>
+        <span class="by-name">${escapeHtml(c.label)}</span>
+        <span class="by-amt"><strong>${budgetsShort(r.spent)}</strong> / ${budgetsShort(r.ytdBudget)}</span>
+        <span class="by-pct ${over ? 'over' : ''}">${Math.round(r.pct * 100)}%</span>
+      </div>
+      <div class="by-bar-line"><span style="width:${Math.min(100, r.pct * 100)}%;background:${over ? 'var(--danger)' : c.color}"></span></div>
+      <div class="by-row-bottom">
+        <span class="by-dots" aria-label="${escapeHtml(c.label)}: over budget in ${r.overMonths} of ${fullMonths.length} months">${dots(r.id)}</span>
+        <span class="by-meta">avg ${budgetsShort(r.avg)} · budget ${budgetsShort(r.b)}/mo</span>
+      </div>
+      ${r.tip ? `<div class="by-tip-row">${r.tip}</div>` : ''}
+    </div>`;
+  }).join('') : '<div class="summary-line">No category budgets yet. Switch to Month to add some.</div>';
+
+  // ── Spending with no budget
+  const unbudgeted = {};
+  months.forEach(x => { if (x.started) Object.entries(x.cats).forEach(([id, v]) => { if (!(Number(budgets[id]) > 0) && v > 0) unbudgeted[id] = (unbudgeted[id] || 0) + v; }); });
+  const ub = Object.entries(unbudgeted).sort((a, b) => b[1] - a[1]);
+  const ubHtml = ub.length ? `<div class="by-unbudgeted"><span class="by-label">No budget set</span>${ub.slice(0, 5).map(([id, v]) => `<span class="by-ub-item"><span class="tx-dot" style="background:${financeCat(id).color}"></span>${escapeHtml(financeCat(id).label)} ${budgetsShort(v)}</span>`).join('')}</div>` : '';
+
+  el.innerHTML = `<div class="by-year-nav">
+      <button class="sticky-month-btn" type="button" onclick="budgetsChangeYear(-1)" aria-label="Previous year" ${Y <= firstYear ? 'disabled' : ''}>‹</button>
+      <span>${Y}</span>
+      <button class="sticky-month-btn" type="button" onclick="budgetsChangeYear(1)" aria-label="Next year" ${Y >= thisYear ? 'disabled' : ''}>›</button>
+    </div>
+    ${summary}${bars}
+    <div class="by-legend"><i class="by-dot under"></i> under <i class="by-dot over"></i> over <i class="by-dot zero"></i> none <span>· one dot per month</span></div>
+    <div class="by-rows">${catRows}</div>${ubHtml}`;
+}
+
+(function () {
+  const _rb = financeRenderBudgets;
+  financeRenderBudgets = function () { const r = _rb.apply(this, arguments); try { budgetsRenderYear(); } catch (e) { console.error(e); } return r; };
 })();
 
 </script>
