@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.16" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.17" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -7781,7 +7781,7 @@ function financeMarkFresh() {
 // appSheetOpen({ title, html }) shows content; appSheetOpen({ title, node }) moves an
 // existing section in (its render functions keep working) and puts it back on close.
 let _appSheetMoved = null, _appSheetOnClose = null;
-function appSheetOpen({ title = '', html = '', node = null, onOpen = null, onClose = null } = {}) {
+function appSheetOpen({ title = '', html = '', node = null, onOpen = null, onClose = null, top = false } = {}) {
   appSheetClose(true);
   navCloseSheets();
   const sheet = document.getElementById('app-sheet'), body = document.getElementById('app-sheet-body');
@@ -7799,6 +7799,9 @@ function appSheetOpen({ title = '', html = '', node = null, onOpen = null, onClo
   }
   _appSheetOnClose = onClose;
   sheet.classList.remove('hidden', 'closing');
+  sheet.classList.toggle('app-sheet--top', !!top);
+  sheet.style.top = '';
+  if (top) appSheetPinTop();
   document.getElementById('app-sheet-backdrop')?.classList.remove('hidden');
   document.body.classList.add('sheet-open');
   body.scrollTop = 0;
@@ -7809,8 +7812,8 @@ function appSheetClose(instant) {
   const sheet = document.getElementById('app-sheet');
   if (!sheet || sheet.classList.contains('hidden')) return;
   const finish = () => {
-    sheet.classList.add('hidden'); sheet.classList.remove('closing');
-    sheet.style.transform = '';
+    sheet.classList.add('hidden'); sheet.classList.remove('closing', 'app-sheet--top');
+    sheet.style.transform = ''; sheet.style.top = ''; sheet.style.maxHeight = '';
     document.getElementById('app-sheet-backdrop')?.classList.add('hidden');
     document.body.classList.remove('sheet-open');
     if (_appSheetMoved) {
@@ -7827,11 +7830,22 @@ function appSheetClose(instant) {
   setTimeout(finish, 180);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') appSheetClose(); });
+// Top sheets stay pinned to the top of what's visible, even while the keyboard is up
+function appSheetPinTop() {
+  const sheet = document.getElementById('app-sheet');
+  if (!sheet?.classList.contains('app-sheet--top') || sheet.classList.contains('hidden')) return;
+  const vv = window.visualViewport;
+  sheet.style.top = vv ? `${Math.max(0, vv.offsetTop)}px` : '';
+  sheet.style.maxHeight = vv ? `${Math.round(vv.height - 12)}px` : '';
+}
+window.visualViewport?.addEventListener('resize', appSheetPinTop);
+window.visualViewport?.addEventListener('scroll', appSheetPinTop);
 // Drag the sheet down by its top to close it
 (function () {
   let y0 = null, dy = 0;
   document.addEventListener('touchstart', e => {
     if (!e.target.closest?.('.app-sheet-grip, .app-sheet-head')) return;
+    if (document.getElementById('app-sheet')?.classList.contains('app-sheet--top')) return;
     y0 = e.touches[0].clientY; dy = 0;
   }, { passive: true });
   document.addEventListener('touchmove', e => {
@@ -9458,14 +9472,14 @@ function receiptPasteOpen() {
     title: 'Paste receipt',
     html: `<div class="receipt-paste">
       <div class="metric-sub">Send receipt photos to Claude with your receipt brief, then paste the reply here. Several receipts at once are fine.</div>
-      <textarea id="receipt-paste-text" class="form-input receipt-paste-text" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste the code block from Claude here"></textarea>
+      <textarea id="receipt-paste-text" class="form-input receipt-paste-text" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste the code block from Claude here"></textarea>
       <div class="receipt-paste-err" id="receipt-paste-err"></div>
       <div class="btn-row">
         <button class="save-btn" type="button" onclick="receiptPasteProcess()">Review</button>
         <button class="small-btn" type="button" onclick="receiptPasteFromClipboard()">Paste clipboard</button>
       </div>
     </div>`,
-    onOpen: body => body.querySelector('#receipt-paste-text')?.focus(),
+    top: true,
   });
 }
 
