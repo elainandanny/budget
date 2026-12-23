@@ -3632,7 +3632,7 @@ body.item-card-open .bottom-nav { display: none; }
 /* ── Item search ── */
 .history-cal-search { margin: 0 0 10px; }
 #finance-history:has(#history-calendar.hidden) .history-cal-search { display: none; }
-.item-search-card { background: var(--card, #fff); border: 1px solid var(--border); border-radius: 14px; padding: 4px 14px; margin: 0 0 12px; }
+.item-search-card { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 4px 14px; margin: 0 0 12px; }
 .item-search-row { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .item-search-row:last-of-type { border-bottom: 0; }
 .item-search-name { font-weight: 700; font-size: 14.5px; }
