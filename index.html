@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.15" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.16" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -365,6 +365,7 @@
                   <label class="save-btn receipt-upload-label" for="receipt-file-input">Choose files</label>
                   <label class="save-btn receipt-upload-label" for="receipt-camera-input">Camera</label>
                 </div>
+                <button class="small-btn receipt-paste-btn" type="button" onclick="receiptPasteOpen()">📋 Paste from chat</button>
                 <input type="file" id="receipt-file-input" accept="image/*" multiple style="display:none" onchange="receiptFilesChosen(event)" />
                 <input type="file" id="receipt-camera-input" accept="image/*" capture="environment" style="display:none" onchange="receiptFilesChosen(event)" />
               </div>
@@ -5882,6 +5883,9 @@ function receiptFromRaw(raw) {
     const back = r2(parsed.total - parsed.subtotal);
     if (back > 0.001) parsed.tax_total = back;
   }
+  // No tax line printed, but the items already add up to what was paid → no tax
+  if (parsed.tax_total == null && parsed.total != null &&
+      Math.abs(merged.reduce((s, i) => s + i.amount, 0) - parsed.total) < 0.01) parsed.tax_total = 0;
   return parsed;
 }
 
@@ -6476,6 +6480,14 @@ async function receiptQueueAdvance() {
     _receiptQueue[_receiptQueueIdx].status = 'done';
     receiptQueueRender();
     _receiptQueueIdx = -1;
+    const nextPasted = _receiptQueue.findIndex(i => i.pasted && i.status === 'review');
+    if (nextPasted >= 0) {
+      if (typeof navGo === 'function') navGo('scan');
+      receiptQueueShowReview(nextPasted);
+      const left = _receiptQueue.filter(i => i.status !== 'done').length;
+      appToast(`Next: ${_receiptQueue[nextPasted].file.name} · ${left} left`);
+      return;
+    }
     const nextIdx = _receiptQueue.findIndex(i => i.status === 'ready');
     if (nextIdx >= 0) {
       receiptGoToStep('upload');
@@ -9392,6 +9404,7 @@ function receiptFmtCost(d) {
 }
 
 function receiptUsageLineHtml(u) {
+  if (u?.pasted) return `<div class="receipt-usage-line">Pasted from chat · no API cost</div>`;
   if (!u || !u.calls?.length) return '';
   const who = u.calls.length > 1 ? 'Haiku + Sonnet double-check' : (u.sonnet ? 'Sonnet' : 'Haiku');
   return `<div class="receipt-usage-line">Read by ${who} · ${u.in.toLocaleString()} in / ${u.out.toLocaleString()} out · ≈${receiptFmtCost(u.cost)}</div>`;
@@ -9434,6 +9447,120 @@ function receiptUsageRender() {
     `<div class="receipt-usage-note">Estimated from list prices. Counts scans on this device.</div>`;
 }
 document.addEventListener('DOMContentLoaded', receiptUsageRender);
+
+// ── Paste from chat ────────────────────────────────────
+// Accepts the same compact JSON the scanner gets from Claude: one receipt object, an
+// array of them, {receipts:[…]}, or several objects one after another. Long key names
+// (merchant/date/subtotal/tax/total/items[name, amount, qty, unit, taxable, category])
+// are accepted too. Everything still goes through the totals check and the review screen.
+function receiptPasteOpen() {
+  appSheetOpen({
+    title: 'Paste receipt',
+    html: `<div class="receipt-paste">
+      <div class="metric-sub">Send receipt photos to Claude with your receipt brief, then paste the reply here. Several receipts at once are fine.</div>
+      <textarea id="receipt-paste-text" class="form-input receipt-paste-text" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste the code block from Claude here"></textarea>
+      <div class="receipt-paste-err" id="receipt-paste-err"></div>
+      <div class="btn-row">
+        <button class="save-btn" type="button" onclick="receiptPasteProcess()">Review</button>
+        <button class="small-btn" type="button" onclick="receiptPasteFromClipboard()">Paste clipboard</button>
+      </div>
+    </div>`,
+    onOpen: body => body.querySelector('#receipt-paste-text')?.focus(),
+  });
+}
+
+async function receiptPasteFromClipboard() {
+  try {
+    const t = await navigator.clipboard.readText();
+    const ta = document.getElementById('receipt-paste-text');
+    if (ta && t) { ta.value = t; receiptPasteProcess(); }
+  } catch {
+    const err = document.getElementById('receipt-paste-err');
+    if (err) err.textContent = 'Clipboard not available — long-press the box and choose Paste.';
+  }
+}
+
+function receiptPasteParse(text) {
+  const t = String(text || '').replace(/```[a-z]*\s*/gi, '').replace(/```/g, '').replace(/[“”]/g, '"').trim();
+  if (!t) throw new Error('Nothing pasted yet.');
+  let data;
+  try { data = JSON.parse(t); }
+  catch {
+    // Several objects in a row (or text around them): pull out each top-level {…}
+    data = [];
+    let depth = 0, start = -1, inStr = false, esc = false;
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === '{') { if (depth++ === 0) start = i; }
+      else if (ch === '}' && depth > 0 && --depth === 0) {
+        try { data.push(JSON.parse(t.slice(start, i + 1))); } catch { throw new Error('Part of the paste isn\'t valid — copy the whole reply and try again.'); }
+      }
+    }
+    if (!data.length) throw new Error('That doesn\'t look like receipt data. Copy the code block from the chat.');
+  }
+  const list = Array.isArray(data) ? data : Array.isArray(data?.receipts) ? data.receipts : [data];
+  const num = v => v == null || v === '' ? null : Number(String(v).replace(/[$,]/g, ''));
+  return list.map((r, k) => {
+    const items = r.items || r.lines;
+    if (!Array.isArray(items) || !items.length) throw new Error(`Receipt ${k + 1} has no items.`);
+    return {
+      m: r.m ?? r.merchant ?? r.store ?? '',
+      d: r.d ?? r.date ?? null,
+      sub: num(r.sub ?? r.subtotal),
+      tax: num(r.tax ?? r.tax_total),
+      tot: num(r.tot ?? r.total),
+      pay: r.pay ?? r.payment ?? 'credit',
+      items: items.map(i => ({
+        n: i.n ?? i.name ?? '',
+        a: num(i.a ?? i.amount ?? i.price) || 0,
+        q: num(i.q ?? i.qty) || undefined,
+        u: i.u ?? (i.unit && i.unit !== 'each' ? i.unit : undefined),
+        t: (i.t ?? i.taxable) === 0 || (i.t ?? i.taxable) === false ? 0 : ((i.t ?? i.taxable) == null ? undefined : 1),
+        c: i.c ?? i.category ?? 'other',
+      })),
+    };
+  });
+}
+
+function receiptPasteProcess() {
+  const ta = document.getElementById('receipt-paste-text');
+  const err = document.getElementById('receipt-paste-err');
+  let raws;
+  try { raws = receiptPasteParse(ta?.value); }
+  catch (e) { if (err) err.textContent = '⚠ ' + e.message; return; }
+
+  const parsedList = raws.map(raw => {
+    const p = receiptFromRaw(raw);
+    p._usage = { pasted: true };
+    p._check = receiptCheck(raw);
+    return p;
+  });
+  appSheetClose();
+  if (typeof navGo === 'function') navGo('scan');
+  receiptReset();
+
+  if (parsedList.length === 1) {
+    _receiptQueue = [];
+    _receiptQueueIdx = -1;
+    document.getElementById('receipt-queue')?.classList.add('hidden');
+    _receiptParsed = parsedList[0];
+    receiptRenderReview(_receiptParsed);
+    receiptGoToStep('review');
+    return;
+  }
+
+  // Several receipts → queue them; each one opens in review in turn
+  _receiptQueue = parsedList.map((p, k) => ({
+    file: { name: `${p.merchant || 'Receipt ' + (k + 1)} · ${financeFmt(p.total || 0)}` },
+    status: 'review', parsed: p, pasted: true,
+  }));
+  document.getElementById('receipt-queue')?.classList.remove('hidden');
+  receiptQueueRender();
+  receiptQueueShowReview(0);
+  appToast(`${parsedList.length} receipts pasted — review each one, then Submit`);
+}
 
 </script>
 <!-- ── Drill-down modal (category or merchant) ── -->
