@@ -3607,3 +3607,9 @@ body.item-card-open .bottom-nav { display: none; }
 .receipt-usage-row > span:first-child{white-space:nowrap;}
 .receipt-preview-actions{display:flex;gap:8px;justify-content:center;margin-top:8px;}
 .receipt-preview-hint{font-size:11.5px;color:var(--muted);text-align:center;margin-top:6px;}
+
+/* ── Paste from chat ── */
+.receipt-paste-btn{margin-top:12px;}
+.receipt-paste{display:flex;flex-direction:column;gap:10px;}
+.receipt-paste-text{width:100%;min-height:180px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.4;resize:vertical;}
+.receipt-paste-err{font-size:12.5px;color:var(--danger,#c0392b);min-height:1em;}
