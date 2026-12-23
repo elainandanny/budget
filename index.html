@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.13" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.14" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -730,6 +730,12 @@
         <button class="save-btn" type="button" onclick="settingsSaveFinanceDefaults()">Save</button>
         <span class="save-msg" id="settings-finance-msg"></span>
       </div>
+    </div>
+
+    <!-- ── Receipt scan usage ── -->
+    <div class="chart-card">
+      <div class="section-title mb-4">Receipt scans</div>
+      <div id="settings-receipt-usage" class="metric-sub">No scans yet.</div>
     </div>
 
     <!-- ── Finance Merchants ── -->
@@ -5820,11 +5826,13 @@ function receiptFromRaw(raw) {
 // Haiku first; Sonnet only if the numbers don't add up or the reply was cut off.
 async function receiptScan(parts, onStatus) {
   let best = null, lastErr = null;
+  const calls = [];
   for (const model of [RECEIPT_MODEL, RECEIPT_MODEL_FALLBACK]) {
     if (model === RECEIPT_MODEL_FALLBACK) onStatus?.('Double-checking the totals…');
     let r;
     try { r = await receiptCallClaude(model, parts); }
     catch (err) { lastErr = err; continue; }
+    calls.push({ model, in: r.usage?.input_tokens || 0, out: r.usage?.output_tokens || 0 });
     r.chk = receiptCheck(r.raw);
     console.log('[receipt]', model, r.usage, r.chk, r.truncated ? 'TRUNCATED' : '');
     const score = x => (x.truncated ? 1e6 : 0) + (x.chk.ok ? 0 : x.chk.off);
@@ -5833,6 +5841,8 @@ async function receiptScan(parts, onStatus) {
   }
   if (!best) throw lastErr || new Error('Could not read this receipt.');
   const parsed = receiptFromRaw(best.raw);
+  parsed._usage = receiptUsageSummary(calls);
+  receiptUsageRecord(parsed._usage);
   if (!parsed.items.length) throw new Error('No items found. Make sure the receipt is well-lit and fully visible.');
   return parsed;
 }
@@ -6055,7 +6065,7 @@ function receiptRenderReview(parsed) {
               data-item-idx="${item._idx}"
               oninput="receiptItemNameChange(${item._idx}, this.value)" />
             <div class="rec-row-badges">
-              ${subcatBadge}${taxMarker}
+              ${(item.unit || 'each') === 'each' && item.qty > 1 ? `<span class="receipt-tax-marker">×${item.qty}</span>` : ''}${subcatBadge}${taxMarker}
             </div>
           </div>
           <div class="rec-row-bottom">
@@ -6123,7 +6133,7 @@ function receiptRenderReview(parsed) {
 
   const matchLine = Math.abs(diff) < 0.01
     ? `<div class="receipt-total-match">✓ Matches receipt total</div>`
-    : `<div class="receipt-total-mismatch">⚠ Difference of ${financeFmt(Math.abs(diff))} → assigned to Other</div>`;
+    : `<div class="receipt-total-mismatch">⚠ Off by ${financeFmt(Math.abs(diff))} from the receipt — fix a price above, or it's added to the last item when saved</div>`;
 
   const totalHtml = `
     <div class="receipt-grand-total">
@@ -6143,7 +6153,7 @@ function receiptRenderReview(parsed) {
       ${matchLine}
     </div>`;
 
-  body.innerHTML = headerHtml + taxInputHtml + groupsHtml + totalHtml;
+  body.innerHTML = headerHtml + taxInputHtml + groupsHtml + totalHtml + receiptUsageLineHtml(parsed._usage);
 }
 
 // receiptBuildSplitsPreviewHtml kept minimal — no longer rendered in review,
@@ -9295,6 +9305,73 @@ function renderChatHints() {
 })();
 // The question box grows with what you type
 document.addEventListener('input', e => { if (e.target.id === 'chat-question') { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 140) + 'px'; } });
+
+// ── Receipt scan usage: tokens + estimated cost ────────
+// List prices, $ per million tokens [input, output]. Token counts are exact (from Claude's
+// reply); cost is an estimate from these prices — the Anthropic console is the source of truth.
+const RECEIPT_PRICES = {
+  'claude-haiku-4-5':  [1, 5],
+  'claude-sonnet-4-5': [3, 15],
+};
+const RECEIPT_USAGE_KEY = 'receiptUsage.v1';
+
+function receiptUsageSummary(calls) {
+  let cost = 0, tin = 0, tout = 0;
+  calls.forEach(c => {
+    const [pi, po] = RECEIPT_PRICES[c.model] || [3, 15];
+    cost += (c.in * pi + c.out * po) / 1e6;
+    tin += c.in; tout += c.out;
+  });
+  return { calls, in: tin, out: tout, cost, sonnet: calls.some(c => /sonnet/.test(c.model)) };
+}
+
+function receiptFmtCost(d) {
+  return d < 0.10 ? (d * 100).toFixed(d < 0.01 ? 2 : 1) + '¢' : '$' + d.toFixed(2);
+}
+
+function receiptUsageLineHtml(u) {
+  if (!u || !u.calls?.length) return '';
+  const who = u.calls.length > 1 ? 'Haiku + Sonnet double-check' : (u.sonnet ? 'Sonnet' : 'Haiku');
+  return `<div class="receipt-usage-line">Read by ${who} · ${u.in.toLocaleString()} in / ${u.out.toLocaleString()} out · ≈${receiptFmtCost(u.cost)}</div>`;
+}
+
+function receiptUsageLoad() {
+  try { return JSON.parse(localStorage.getItem(RECEIPT_USAGE_KEY) || '{}') || {}; } catch { return {}; }
+}
+
+function receiptUsageRecord(u) {
+  if (!u || !u.calls?.length) return;
+  const all = receiptUsageLoad();
+  const d = new Date();
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const m = all[key] || { scans: 0, sonnet: 0, in: 0, out: 0, cost: 0 };
+  m.scans += 1; m.sonnet += u.sonnet ? 1 : 0;
+  m.in += u.in; m.out += u.out; m.cost += u.cost;
+  all[key] = m;
+  try { localStorage.setItem(RECEIPT_USAGE_KEY, JSON.stringify(all)); } catch {}
+  receiptUsageRender();
+}
+
+function receiptUsageRender() {
+  const el = document.getElementById('settings-receipt-usage');
+  if (!el) return;
+  const all = receiptUsageLoad();
+  const keys = Object.keys(all).sort().reverse();
+  if (!keys.length) { el.textContent = 'No scans yet.'; return; }
+  const name = k => new Date(k + '-15').toLocaleString(undefined, { month: 'short', year: 'numeric' });
+  const row = k => {
+    const m = all[k];
+    const avg = m.scans ? m.cost / m.scans : 0;
+    return `<div class="receipt-usage-row">
+      <span>${name(k)}</span>
+      <span><strong>${m.scans} scan${m.scans === 1 ? '' : 's'} · ≈${receiptFmtCost(m.cost)}</strong>
+        <small>${(m.in + m.out).toLocaleString()} tokens · avg ${receiptFmtCost(avg)}${m.sonnet ? ` · ${m.sonnet} double-checked` : ''}</small></span>
+    </div>`;
+  };
+  el.innerHTML = keys.slice(0, 3).map(row).join('') +
+    `<div class="receipt-usage-note">Estimated from list prices. Counts scans on this device.</div>`;
+}
+document.addEventListener('DOMContentLoaded', receiptUsageRender);
 
 </script>
 <!-- ── Drill-down modal (category or merchant) ── -->
