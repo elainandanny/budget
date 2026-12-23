@@ -3605,3 +3605,5 @@ body.item-card-open .bottom-nav { display: none; }
 .receipt-usage-row small{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px;}
 .receipt-usage-note{font-size:11px;color:var(--muted);margin-top:8px;}
 .receipt-usage-row > span:first-child{white-space:nowrap;}
+.receipt-preview-actions{display:flex;gap:8px;justify-content:center;margin-top:8px;}
+.receipt-preview-hint{font-size:11.5px;color:var(--muted);text-align:center;margin-top:6px;}

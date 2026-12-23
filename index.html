@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.14" />
+<link rel="stylesheet" href="styles.css?v=2026-12-22.15" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -379,7 +379,11 @@
               <!-- Single preview (kept for camera capture) -->
               <div class="receipt-preview-wrap hidden" id="receipt-preview-wrap">
                 <img class="receipt-preview-img" id="receipt-preview-img" alt="Receipt preview" />
-                <button class="small-btn" type="button" onclick="receiptClearImage()">× Remove</button>
+                <div class="receipt-preview-actions">
+                  <button class="small-btn hidden" type="button" id="receipt-rotate-btn" onclick="receiptRotate()" title="Rotate">↻ Rotate</button>
+                  <button class="small-btn" type="button" onclick="receiptClearImage()">× Remove</button>
+                </div>
+                <div class="receipt-preview-hint">This is what gets read. Rotate if it's sideways or upside down.</div>
               </div>
               <div class="btn-row" style="justify-content:center;margin-top:14px;">
                 <button class="save-btn" type="button" id="receipt-analyze-btn" onclick="receiptAnalyzeOrQueue()" disabled>Analyze receipt</button>
@@ -5483,6 +5487,8 @@ function receiptScanClose() {
 function receiptReset() {
   _receiptImageB64 = null;
   _receiptImageParts = null;
+  if (typeof _receiptSrcDataUrl !== 'undefined') { _receiptSrcDataUrl = null; _receiptTurns = null; }
+  document.getElementById('receipt-rotate-btn')?.classList.add('hidden');
   _receiptImageType = null;
   _receiptParsed = null;
   const fileInput = document.getElementById('receipt-file-input');
@@ -5522,16 +5528,9 @@ function receiptFileChosen(e) {
     document.getElementById('receipt-upload-msg').textContent = 'Processing…';
     document.getElementById('receipt-analyze-btn').disabled = true;
 
-    receiptPrepImage(dataUrl).then(({ parts, kb, tokens }) => {
-      _receiptImageParts = parts;
-      _receiptImageB64   = parts[0];
-      _receiptImageType  = 'image/jpeg';
-      document.getElementById('receipt-upload-msg').textContent = parts.length > 1 ? 'Long receipt — sent as 2 parts' : '';
-      console.log('[receipt] image', { parts: parts.length, kb, tokens });
-      document.getElementById('receipt-analyze-btn').disabled = false;
-    }).catch(err => {
-      document.getElementById('receipt-upload-msg').textContent = '⚠ ' + err.message;
-    });
+    _receiptSrcDataUrl = dataUrl;
+    _receiptTurns = null;
+    receiptPrepAndShow();
   };
   reader.readAsDataURL(file);
 }
@@ -5563,16 +5562,19 @@ let _receiptImageParts = null; // [b64 jpeg, …] — 2 overlapping halves for v
 
 function receiptSystemPrompt() {
   const cats = FINANCE_CATS.map(c => `${c.id}=${c.label}`).join(', ');
-  return `Extract every purchased line from the receipt and call the receipt tool.
+  return `Extract every purchased line from the receipt and call the receipt tool. The image may be rotated or upside down.
 
 Items:
-- n: readable name. Skip SKU numbers; expand abbreviations only when obvious (EBWMNWFFLTOP → Eddie Bauer Women's Waffle Top), else keep as printed.
-- a: line total minus any discount line printed right under it ("Discount -0.75", "0000407069 / 1938012 5.00-S", "3.00-"). Never list discount, subtotal, tax, total, payment, savings or member lines as items.
-- q: count (default 1). Weight lines ("3.03 lb @ $1.29/lb"): q = weight, u = "lb" (or oz/kg); omit u otherwise.
+- n: readable English name (skip Chinese/other-language duplicate lines and SKU numbers). Expand abbreviations only when obvious (EBWMNWFFLTOP → Eddie Bauer Women's Waffle Top), else keep as printed.
+- a: the line's charged amount. If a discount line follows the item ("Discount -0.75", "Qty Pkg Disc. -$0.11", "0000407069 / 1938012 5.00-S", "3.00-"), subtract it. "Regular Price X, You saved Y" lines are info only — the item's price is already reduced.
+- VOID: a voided line and its matching negative line cancel out — leave both out.
+- Detail lines under an item ("2.13 lb @ $1.99/lb", "NET: 2.51 @@ 1.49/lb", "3 @ $0.99", "2@ .49") belong to that item; use them to match the item to its price when the price sits on a neighboring line.
+- q: count (a leading "3 SCALLION" or "3 @" means 3; default 1). Weight-priced: q = weight, u = "lb" (or oz/kg); omit u otherwise.
+- Never list subtotal, tax, total, balance, payment, change, savings, item-count or member lines as items.
 - t: tax flag, printed left or right of the line. Costco A=taxable, E/F=exempt. BJ's T=taxable, N=not. Elsewhere T/TX/* = taxable, F/E = food/exempt. If the printed tax is 0, every t = 0. Unsure → 1.
 - c: one of ${cats}. Tips go in the meal's category.
 
-Totals: sub = printed SUBTOTAL, tax = printed TAX amount (null only if no tax line), tot = printed TOTAL. Items should sum to sub and sub + tax should equal tot; if not, re-read before answering.
+Totals: sub = printed SUBTOTAL (null if none), tax = printed TAX (null if no tax line), tot = amount paid (TOTAL, BALANCE, "Balance to pay", "Total Due"). Items should sum to sub (or to tot − tax); if not, re-read before answering.
 d = date YYYY-MM-DD or null. pay = credit, debit, cash or other ("Card"/Visa etc. → credit unless it says debit).
 Several images = overlapping parts of ONE receipt, top to bottom; list lines in the overlap once.`;
 }
@@ -5633,47 +5635,57 @@ function receiptFindPaper(img) {
   // Luminance + Otsu threshold → paper vs background
   const lum = new Uint8Array(w * h), hist = new Array(256).fill(0);
   for (let i = 0; i < w * h; i++) {
-    const r = px[i*4], g = px[i*4+1], b = px[i*4+2];
-    const L = Math.round(0.299*r + 0.587*g + 0.114*b);
+    const L = Math.round(0.299 * px[i*4] + 0.587 * px[i*4+1] + 0.114 * px[i*4+2]);
     lum[i] = L; hist[L]++;
   }
   let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
   let sumB = 0, wB = 0, best = 0, thr = 200;
   for (let t = 0; t < 256; t++) {
     wB += hist[t]; if (!wB) continue;
-    const wF = w*h - wB; if (!wF) break;
+    const wF = w * h - wB; if (!wF) break;
     sumB += t * hist[t];
     const mB = sumB / wB, mF = (sum - sumB) / wF;
     const between = wB * wF * (mB - mF) * (mB - mF);
     if (between > best) { best = between; thr = t; }
   }
-  const bright = i => lum[i] > thr;
+  const B = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) B[i] = lum[i] > thr ? 1 : 0;
 
-  // Longest run of columns that are mostly paper, then rows within those columns
-  // (bridges short dark bands such as a logo, a barcode or a pen mark)
+  // Longest run of mostly-bright lines (bridges short dark bands: logo, barcode, pen mark)
   const run = (n, frac, minFrac) => {
     const max = Math.max(...frac), gap = Math.max(2, Math.round(n * 0.08));
-    const on = frac.map(f => f > max * minFrac);
     let bs = -1, be = -1, s = -1, lastOn = -1;
-    for (let i = 0; i <= n; i++) {
-      if (i < n && on[i]) { if (s < 0 || i - lastOn > gap) { if (s >= 0 && lastOn + 1 - s > be - bs) { bs = s; be = lastOn + 1; } s = i; } lastOn = i; }
+    for (let i = 0; i < n; i++) {
+      if (frac[i] <= max * minFrac) continue;
+      if (s < 0 || i - lastOn > gap) {
+        if (s >= 0 && lastOn + 1 - s > be - bs) { bs = s; be = lastOn + 1; }
+        s = i;
+      }
+      lastOn = i;
     }
     if (s >= 0 && lastOn + 1 - s > be - bs) { bs = s; be = lastOn + 1; }
     return [bs, be];
   };
-  const colFrac = [];
-  for (let x = 0; x < w; x++) { let n = 0; for (let y = 0; y < h; y++) n += bright(y*w + x); colFrac.push(n / h); }
-  const [x0, x1] = run(w, colFrac, 0.5);
-  if (x0 < 0) return null;
-  const rowFrac = [];
-  for (let y = 0; y < h; y++) { let n = 0; for (let x = x0; x < x1; x++) n += bright(y*w + x); rowFrac.push(n / (x1 - x0)); }
-  const [y0, y1] = run(h, rowFrac, 0.3);
-  if (y0 < 0) return null;
+  const colFrac = (y0, y1) => { const f = []; for (let x = 0; x < w; x++) { let n = 0; for (let y = y0; y < y1; y++) n += B[y*w + x]; f.push(n / (y1 - y0)); } return f; };
+  const rowFrac = (x0, x1) => { const f = []; for (let y = 0; y < h; y++) { let n = 0; for (let x = x0; x < x1; x++) n += B[y*w + x]; f.push(n / (x1 - x0)); } return f; };
+
+  // Try upright (columns first) and sideways (rows first); keep the box that holds
+  // the most paper most densely.
+  const candidates = [];
+  { const [x0, x1] = run(w, colFrac(0, h), 0.5); if (x0 >= 0) { const [y0, y1] = run(h, rowFrac(x0, x1), 0.3); if (y0 >= 0) candidates.push({ x0, x1, y0, y1 }); } }
+  { const [y0, y1] = run(h, rowFrac(0, w), 0.5); if (y0 >= 0) { const [x0, x1] = run(w, colFrac(y0, y1), 0.3); if (x0 >= 0) candidates.push({ x0, x1, y0, y1 }); } }
+  if (!candidates.length) return null;
+  const score = b => {
+    let n = 0;
+    for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) n += B[y*w + x];
+    return n * n / ((b.x1 - b.x0) * (b.y1 - b.y0));
+  };
+  const box = candidates.reduce((a, b) => score(b) > score(a) ? b : a);
 
   // Pad a little (tax letters sometimes sit at the very edge), then sanity-check
   const pad = Math.round(Math.max(w, h) * 0.02);
-  const bx0 = Math.max(0, x0 - pad), bx1 = Math.min(w, x1 + pad);
-  const by0 = Math.max(0, y0 - pad), by1 = Math.min(h, y1 + pad);
+  const bx0 = Math.max(0, box.x0 - pad), bx1 = Math.min(w, box.x1 + pad);
+  const by0 = Math.max(0, box.y0 - pad), by1 = Math.min(h, box.y1 + pad);
   const area = (bx1 - bx0) * (by1 - by0) / (w * h);
   if (area > 0.85 || area < 0.06) return null; // already tight, or probably wrong
   return { x: Math.round(bx0 / k), y: Math.round(by0 / k), w: Math.round((bx1 - bx0) / k), h: Math.round((by1 - by0) / k) };
@@ -5683,36 +5695,86 @@ function receiptFitScale(w, h) {
   return Math.min(1, RECEIPT_MAX_SIDE / Math.max(w, h), Math.sqrt(RECEIPT_MAX_PIXELS / (w * h)));
 }
 
-function receiptPrepImage(dataUrl) {
+// turns = quarter turns clockwise (0–3). Leave it out to auto-straighten sideways receipts.
+function receiptPrepImage(dataUrl, turns) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
       const box = receiptFindPaper(img) || { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+      if (turns == null) turns = box.w > box.h * 1.3 ? 3 : 0; // lying sideways → stand it up
+      turns = ((turns % 4) + 4) % 4;
+
+      // Crop (capped so the working copy stays light on phones), then rotate
+      const s0 = Math.min(1, 3200 / Math.max(box.w, box.h));
+      const cw = Math.round(box.w * s0), ch = Math.round(box.h * s0);
+      const R = document.createElement('canvas');
+      const side = turns % 2 === 1;
+      R.width = side ? ch : cw; R.height = side ? cw : ch;
+      const rctx = R.getContext('2d');
+      rctx.fillStyle = '#fff'; rctx.fillRect(0, 0, R.width, R.height);
+      rctx.translate(R.width / 2, R.height / 2);
+      rctx.rotate(turns * Math.PI / 2);
+      rctx.drawImage(img, box.x, box.y, box.w, box.h, -cw / 2, -ch / 2, cw, ch);
+
       // Split only when one image would squeeze the receipt under ~420px wide (text gets too small)
-      const split = box.w * receiptFitScale(box.w, box.h) < 420 && box.h > box.w * 2;
+      const RW = R.width, RH = R.height;
+      const split = RW * receiptFitScale(RW, RH) < 420 && RH > RW * 2;
       const tiles = split ? [[0, 0.54], [0.46, 1]] : [[0, 1]];
       const parts = [];
       let bytes = 0, tokens = 0;
       for (const [top, bottom] of tiles) {
-        const sy = box.y + Math.round(box.h * top), sh = Math.round(box.h * (bottom - top));
-        const scale = receiptFitScale(box.w, sh);
-        const w = Math.round(box.w * scale), h = Math.round(sh * scale);
+        const sy = Math.round(RH * top), sh = Math.round(RH * (bottom - top));
+        const scale = receiptFitScale(RW, sh);
+        const tw = Math.round(RW * scale), th = Math.round(sh * scale);
         const canvas = document.createElement('canvas');
-        canvas.width = w; canvas.height = h;
+        canvas.width = tw; canvas.height = th;
         const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, tw, th);
         try { ctx.filter = 'grayscale(1)'; } catch {}
-        ctx.drawImage(img, box.x, sy, box.w, sh, 0, 0, w, h);
+        ctx.drawImage(R, 0, sy, RW, sh, 0, 0, tw, th);
         const b64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
         bytes += b64.length * 0.75;
-        tokens += Math.round(w * h / 750);
+        tokens += Math.round(tw * th / 750);
         parts.push(b64);
       }
-      resolve({ parts, kb: Math.round(bytes / 1024), tokens });
+      const ps = Math.min(1, 900 / Math.max(RW, RH));
+      const P = document.createElement('canvas');
+      P.width = Math.round(RW * ps); P.height = Math.round(RH * ps);
+      const pctx = P.getContext('2d');
+      try { pctx.filter = 'grayscale(1)'; } catch {}
+      pctx.drawImage(R, 0, 0, P.width, P.height);
+      resolve({ parts, kb: Math.round(bytes / 1024), tokens, turns, preview: P.toDataURL('image/jpeg', 0.8) });
     };
     img.onerror = () => reject(new Error('Could not read that image.'));
     img.src = dataUrl;
   });
+}
+
+// Single-receipt flow: show exactly what will be sent; ↻ turns it a quarter turn
+let _receiptSrcDataUrl = null, _receiptTurns = null;
+function receiptPrepAndShow(turns) {
+  const msg = document.getElementById('receipt-upload-msg');
+  const btn = document.getElementById('receipt-analyze-btn');
+  btn.disabled = true;
+  return receiptPrepImage(_receiptSrcDataUrl, turns).then(({ parts, kb, tokens, turns: used, preview }) => {
+    _receiptTurns      = used;
+    _receiptImageParts = parts;
+    _receiptImageB64   = parts[0];
+    _receiptImageType  = 'image/jpeg';
+    const img = document.getElementById('receipt-preview-img');
+    if (img) img.src = preview;
+    document.getElementById('receipt-rotate-btn')?.classList.remove('hidden');
+    msg.textContent = parts.length > 1 ? 'Long receipt — sent as 2 parts' : '';
+    console.log('[receipt] image', { parts: parts.length, kb, tokens, turns: used });
+    btn.disabled = false;
+  }).catch(err => { msg.textContent = '⚠ ' + err.message; });
+}
+function receiptClearImage() {
+  receiptReset();
+}
+function receiptRotate() {
+  if (!_receiptSrcDataUrl) return;
+  receiptPrepAndShow((_receiptTurns || 0) + 1);
 }
 
 // ── One Claude call → raw tool input ───────────────────
