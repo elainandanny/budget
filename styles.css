@@ -3744,3 +3744,86 @@ body.item-card-open .bottom-nav { display: none; }
 .by-dot.nobudget { background: transparent; border-style: dashed; opacity: .5; }
 .by-plot .by-bar.inactive { opacity: .25; }
 .by-months span.inactive { opacity: .4; }
+
+/* ── Calendar: today = filled date number, selected = outline ── */
+.calendar-day.today:not(.selected) { box-shadow: none; }
+.calendar-day.today .cal-num { display: inline-flex; align-self: flex-start; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin: -3px 0 0 -3px; padding: 0 4px; border-radius: 6px; background: var(--text); color: var(--bg); font-weight: 800; }
+.cal-day-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); font-weight: 600; padding: 2px 2px 6px; }
+.cal-day-head strong { color: var(--text); font-weight: 800; }
+.cal-day-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; color: var(--muted); font-size: 14px; }
+.cal-day-log { min-height: 36px; padding: 6px 16px; }
+
+/* ── Nothing spills out of a card ── */
+.form-input, .form-select, select.form-input, textarea.form-input { max-width: 100%; min-width: 0; box-sizing: border-box; }
+input[type="month"].form-input, input[type="date"].form-input { -webkit-appearance: none; appearance: none; width: 100%; display: block; }
+input[type="month"]::-webkit-date-and-time-value, input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+.form-group { min-width: 0; }
+.month-field { position: relative; }
+.month-field-ph { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; font-size: 15px; }
+.month-field.has-value .month-field-ph { display: none; }
+/* Return / Price Match: two equal halves */
+.finance-return-type-toggle { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.finance-return-type-toggle .mode-btn { min-width: 0; white-space: nowrap; }
+/* Home recap line wraps instead of cutting off */
+.recap-row-text { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
+/* Sideways chip rows: fade at the edge so they look scrollable */
+.merchant-chips { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+.month-field input:invalid { color: transparent; }
+.month-field input:valid ~ .month-field-ph { display: none; }
+.month-field.has-value .month-field-ph { display: block; }
+.month-field input:valid ~ .month-field-ph { display: none; }
+
+/* ── Duplicate guard ── */
+.dup-banner { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; margin: 0 0 14px; border-radius: 14px; background: rgba(232,200,64,0.16); border: 1px solid rgba(232,200,64,0.55); }
+.dup-banner.strong { background: rgba(232,200,64,0.26); }
+.dup-text { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.dup-text span { color: var(--muted); font-size: 12.5px; }
+.dup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dup-actions .small-btn { min-height: 34px; }
+
+/* ── Scan review: category picker shows its full name ── */
+.rec-row-bottom { gap: 5px; }
+.rec-price-input { width: 66px; }
+.rec-weight-input { width: 54px; }
+.rec-unit-select { width: 48px; }
+.rec-cat-select { flex: 1 1 140px; min-width: 140px; padding-right: 26px; text-overflow: ellipsis; }
+.rec-cat-select { flex: 1 1 118px; min-width: 118px; font-size: 12.5px; padding-left: 8px; padding-right: 22px; background-position: right 6px center; }
+.rec-price-wrap .rec-label { margin-right: 1px; }
+
+/* ── Seasonal budgets ── */
+.seasonal-open-btn { margin-top: 10px; }
+.ring-season { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+.seasonal-intro { margin-bottom: 10px; line-height: 1.45; }
+.seasonal-hint { font-size: 12.5px; background: rgba(232,200,64,0.16); border: 1px solid rgba(232,200,64,0.45); border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; }
+.seasonal-cat { border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; background: var(--surface); }
+.seasonal-cat.off { padding: 8px 12px; }
+.seasonal-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.seasonal-name { font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seasonal-base { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.seasonal-switch { position: relative; width: 40px; height: 24px; flex: 0 0 auto; }
+.seasonal-switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; z-index: 1; }
+.seasonal-switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--surface2); border: 1px solid var(--border); transition: background .15s; }
+.seasonal-switch span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.seasonal-switch input:checked + span { background: var(--accent); border-color: transparent; }
+.seasonal-switch input:checked + span::after { transform: translateX(16px); }
+.seasonal-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: 10px; }
+.seasonal-month { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 78px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: inherit; min-width: 0; }
+.seasonal-month .sm-bar { width: 100%; max-width: 20px; border-radius: 4px 4px 2px 2px; background: var(--accent); flex: 0 0 auto; margin-bottom: 3px; max-height: 44px; }
+.seasonal-month.starter .sm-bar, .seasonal-month.flat .sm-bar { background: transparent; border: 1.5px dashed var(--accent); }
+.seasonal-month.learning .sm-bar { opacity: .7; }
+.seasonal-month.set .sm-bar { background: var(--text); }
+.seasonal-month.now .sm-mo { color: var(--text); font-weight: 800; }
+.seasonal-month.editing .sm-bar { outline: 2px solid var(--text); outline-offset: 1px; }
+.seasonal-month .sm-mo { font-size: 9.5px; color: var(--muted); line-height: 1.2; }
+.seasonal-month .sm-amt { font-size: 9.5px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; white-space: nowrap; }
+.seasonal-editor { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.seasonal-editor label { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.seasonal-editor input { flex: 1; min-width: 0; }
+.seasonal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.seasonal-check { display: inline-flex; align-items: center; gap: 6px; }
+.seasonal-legend { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.seasonal-legend .lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 4px; }
+.seasonal-legend .lg.learned { background: var(--accent); }
+.seasonal-legend .lg.starter { border: 1.5px dashed var(--accent); }
+.seasonal-legend .lg.set { background: var(--text); }
+.seasonal-warn { font-size: 12px; color: var(--danger); margin-top: 6px; }
