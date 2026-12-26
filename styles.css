@@ -3772,3 +3772,20 @@ input[type="month"]::-webkit-date-and-time-value, input[type="date"]::-webkit-da
 .month-field input:valid ~ .month-field-ph { display: none; }
 .month-field.has-value .month-field-ph { display: block; }
 .month-field input:valid ~ .month-field-ph { display: none; }
+
+/* ── Duplicate guard ── */
+.dup-banner { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; margin: 0 0 14px; border-radius: 14px; background: rgba(232,200,64,0.16); border: 1px solid rgba(232,200,64,0.55); }
+.dup-banner.strong { background: rgba(232,200,64,0.26); }
+.dup-text { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.dup-text span { color: var(--muted); font-size: 12.5px; }
+.dup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dup-actions .small-btn { min-height: 34px; }
+
+/* ── Scan review: category picker shows its full name ── */
+.rec-row-bottom { gap: 5px; }
+.rec-price-input { width: 66px; }
+.rec-weight-input { width: 54px; }
+.rec-unit-select { width: 48px; }
+.rec-cat-select { flex: 1 1 140px; min-width: 140px; padding-right: 26px; text-overflow: ellipsis; }
+.rec-cat-select { flex: 1 1 118px; min-width: 118px; font-size: 12.5px; padding-left: 8px; padding-right: 22px; background-position: right 6px center; }
+.rec-price-wrap .rec-label { margin-right: 1px; }

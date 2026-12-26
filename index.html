@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-22.22" />
+<link rel="stylesheet" href="styles.css?v=2026-12-26.1" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -6258,7 +6258,7 @@ function receiptRenderReview(parsed) {
       ${matchLine}
     </div>`;
 
-  body.innerHTML = headerHtml + taxInputHtml + groupsHtml + totalHtml + receiptUsageLineHtml(parsed._usage);
+  body.innerHTML = receiptDupBannerHtml(parsed) + headerHtml + taxInputHtml + groupsHtml + totalHtml + receiptUsageLineHtml(parsed._usage);
 }
 
 // receiptBuildSplitsPreviewHtml kept minimal — no longer rendered in review,
@@ -10121,6 +10121,115 @@ budgetRecApply = async function () {
   financeRenderAll();
   const ci = document.getElementById('budget-rec-checkin'); if (ci) ci.innerHTML = budgetRecCheckinHtml();
 };
+
+// ── Duplicate guard ────────────────────────────────────
+// Before you submit a scanned or pasted receipt, compare it with what's already saved (yours and
+// Elaina's) and with earlier receipts in the same batch. Matches on what the receipt says, not the
+// photo, so a new photo or a paste from chat is still caught.
+//  • strong: same store, same date, same total (to the cent)
+//  • likely: same total within a day, or same store + date with mostly the same items
+// It only asks — View it, Skip this one, or Save anyway.
+function receiptDupNorm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function receiptDupSameStore(a, b) {
+  const x = receiptDupNorm(a), y = receiptDupNorm(b);
+  if (!x || !y) return false;
+  return x === y || x.includes(y) || y.includes(x) || (x.length >= 4 && y.length >= 4 && x.slice(0, 4) === y.slice(0, 4));
+}
+function receiptDupItemOverlap(aNames, bNames) {
+  const A = new Set(aNames.map(receiptDupNorm).filter(Boolean)), B = new Set(bNames.map(receiptDupNorm).filter(Boolean));
+  if (!A.size || !B.size) return 0;
+  let n = 0; A.forEach(v => { if (B.has(v)) n++; });
+  return n / Math.min(A.size, B.size);
+}
+function receiptDupDays(a, b) { return Math.abs((new Date(a + 'T12:00:00') - new Date(b + 'T12:00:00')) / 864e5); }
+
+function receiptFindDuplicate(parsed, fromForm) {
+  if (!parsed) return null;
+  const date = (fromForm && document.getElementById('rec-date')?.value) || parsed.date;
+  const store = (fromForm && document.getElementById('rec-merchant')?.value) || parsed.merchant;
+  const total = Number(parsed.total);
+  if (!date || !Number.isFinite(total)) return null;
+  const names = (parsed.items || []).map(i => i.name);
+  let best = null;
+  const consider = (cand, where) => {
+    if (!cand.date) return;
+    const days = receiptDupDays(date, cand.date);
+    if (days > 1.5) return;
+    const sameTotal = Math.abs(cand.total - total) < 0.011;
+    const sameStore = receiptDupSameStore(store, cand.store);
+    const overlap = receiptDupItemOverlap(names, cand.names);
+    let level = 0;
+    if (sameTotal && sameStore && days === 0) level = 3;
+    else if (sameTotal && (sameStore || overlap >= 0.6)) level = 2;
+    else if (sameStore && days === 0 && overlap >= 0.6) level = 2;
+    else if (sameTotal && days <= 1 && total >= 5) level = 1;
+    if (level && (!best || level > best.level)) best = { ...cand, level, where };
+  };
+  (financeState.transactions || []).forEach(t => {
+    if (t.is_return || t.source === 'gas') return;
+    consider({ id: t.id, date: t.date, store: t.store, total: financeTrueTotal(t), names: (t.splits || []).map(s => s.name || '') }, 'saved');
+  });
+  // Earlier receipts in the same batch
+  if (Array.isArray(_receiptQueue) && _receiptQueueIdx >= 0) {
+    _receiptQueue.forEach((q, i) => {
+      if (i === _receiptQueueIdx || !q.parsed || q.status === 'skipped') return;
+      if (i > _receiptQueueIdx && q.status !== 'done') return;
+      consider({ id: null, date: q.parsed.date, store: q.parsed.merchant, total: Number(q.parsed.total), names: (q.parsed.items || []).map(x => x.name) }, 'batch');
+    });
+  }
+  return best && best.level >= 1 ? best : null;
+}
+
+function receiptDupBannerHtml(parsed, fromForm) {
+  if (!parsed || parsed._dupOk) return '';
+  const d = receiptFindDuplicate(parsed, fromForm);
+  parsed._dup = d;
+  if (!d) return '';
+  const when = new Date(d.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const lead = d.level >= 2 ? 'Looks like a receipt you already ' + (d.where === 'batch' ? 'have in this batch' : 'saved') : 'Possibly already ' + (d.where === 'batch' ? 'in this batch' : 'saved');
+  return `<div class="dup-banner ${d.level >= 2 ? 'strong' : ''}" role="alert">
+    <div class="dup-text"><strong>${lead}</strong><span>${escapeHtml(d.store || 'Receipt')} · ${when} · ${financeFmt(d.total)}</span></div>
+    <div class="dup-actions">
+      ${d.id ? `<button class="small-btn" type="button" onclick="receiptDupView()">View it</button>` : ''}
+      <button class="small-btn" type="button" onclick="receiptDupSkip()">Skip this one</button>
+      <button class="small-btn" type="button" onclick="receiptDupKeep()">Save anyway</button>
+    </div>
+  </div>`;
+}
+function receiptDupKeep() {
+  if (!_receiptParsed) return;
+  _receiptParsed._dupOk = true;
+  document.querySelector('.dup-banner')?.remove();
+}
+function receiptDupView() {
+  const d = _receiptParsed?._dup;
+  if (!d) return;
+  navGo('history');
+  historySetView('calendar');
+  financeCalendarMonth = new Date(Number(d.date.slice(0, 4)), Number(d.date.slice(5, 7)) - 1, 1);
+  financeSelectCalendarDate(d.date);
+  appToast('Your scan is still waiting on the Scan screen');
+}
+async function receiptDupSkip() {
+  if (Array.isArray(_receiptQueue) && _receiptQueueIdx >= 0 && _receiptQueue[_receiptQueueIdx]) {
+    const idx = _receiptQueueIdx;
+    await receiptQueueAdvance();
+    if (_receiptQueue[idx]) { _receiptQueue[idx].status = 'skipped'; receiptQueueRender(); }
+    appToast('Skipped duplicate');
+    return;
+  }
+  receiptReset();
+  receiptGoToStep('upload');
+  appToast('Skipped duplicate');
+}
+// Re-check when the date or store is corrected on the review screen
+document.addEventListener('change', e => {
+  if (!_receiptParsed || !e.target.matches?.('#rec-date, #rec-merchant')) return;
+  const old = document.querySelector('.dup-banner');
+  const html = receiptDupBannerHtml(_receiptParsed, true);
+  if (old) old.outerHTML = html || '';
+  else if (html) document.getElementById('receipt-review-body')?.insertAdjacentHTML('afterbegin', html);
+});
 
 </script>
 <!-- ── Drill-down modal (category or merchant) ── -->
