@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-26.1" />
+<link rel="stylesheet" href="styles.css?v=2026-12-26.2" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -290,7 +290,7 @@
 
         <div id="finance-budgets" class="finance-panel">
 <div class="chart-card"><div class="section-title">Monthly limit</div><div id="finance-budget-overview"></div><details class="cat-budget-edit limit-edit"><summary class="small-btn">Change limit</summary><div class="form-row"><div class="form-group"><label class="form-label" for="fin-budget-input">Monthly limit</label><input class="form-input" type="number" step="1" inputmode="numeric" id="fin-budget-input" placeholder="3500"></div><div class="form-group align-end"><button class="save-btn" type="button" onclick="financeSaveBudgetLimit()">Save limit</button></div></div></details><span class="save-msg" id="fin-budget-msg"></span></div>
-          <div class="chart-card" id="finance-category-budget-card"><div class="cb-head"><div class="section-title">Category budgets</div><div class="seg-toggle seg-mini" role="group" aria-label="Budget period"><button class="seg-btn active" id="cb-view-month" type="button" onclick="budgetsSetView('month')">Month</button><button class="seg-btn" id="cb-view-year" type="button" onclick="budgetsSetView('year')">Year</button></div></div><div id="finance-budget-year" class="hidden"></div><div class="category-budget-body"><div class="ring-grid" id="finance-category-rings"></div><details class="cat-budget-edit" id="finance-category-budget-edit"><summary class="small-btn" onclick="this.parentElement.dataset.touched='1'">Edit category budgets</summary><div class="budget-list" id="finance-category-budgets"></div><button class="save-btn" type="button" onclick="financeSaveCategoryBudgets()">Save category budgets</button><span class="save-msg" id="fin-cat-budget-msg"></span></details></div></div>
+          <div class="chart-card" id="finance-category-budget-card"><div class="cb-head"><div class="section-title">Category budgets</div><div class="seg-toggle seg-mini" role="group" aria-label="Budget period"><button class="seg-btn active" id="cb-view-month" type="button" onclick="budgetsSetView('month')">Month</button><button class="seg-btn" id="cb-view-year" type="button" onclick="budgetsSetView('year')">Year</button></div></div><div id="finance-budget-year" class="hidden"></div><div class="category-budget-body"><div class="ring-grid" id="finance-category-rings"></div><details class="cat-budget-edit" id="finance-category-budget-edit"><summary class="small-btn" onclick="this.parentElement.dataset.touched='1'">Edit category budgets</summary><div class="budget-list" id="finance-category-budgets"></div><button class="save-btn" type="button" onclick="financeSaveCategoryBudgets()">Save category budgets</button><span class="save-msg" id="fin-cat-budget-msg"></span></details><button class="small-btn seasonal-open-btn" type="button" onclick="seasonalOpen()">Seasonal budgets</button></div></div>
           <div class="list-group">
             <button type="button" class="list-row" onclick="budgetsOpen('income')"><span class="list-row-label">Income this month</span><span class="list-row-value" id="budgets-row-income"></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
             <button type="button" class="list-row" onclick="budgetsOpen('rec')"><span class="list-row-label">Smart recommendation</span><span class="list-row-value" id=""></span><svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -4391,7 +4391,7 @@ function financeRenderCategoryBudgetInputs(){
   });
   wrap.innerHTML=cats.map(c=>{ const spent=Math.max(0, totals[c.id]||0); const limit=Number(budgets[c.id]||0); const pct=limit?Math.min(100,spent/limit*100):0; return `<div class="cat-budget-row ${limit?'has-budget':'no-budget'}"><div><div class="budget-header"><span class="cat-budget-label"><span class="cat-budget-emoji">${c.emoji}</span> ${escapeHtml(c.label)}</span><span class="cat-budget-amt">${financeFmt(spent)}${limit?' / '+financeFmt(limit):''}</span></div><div class="budget-bar-wrap"><div class="budget-bar ${limit&&spent/limit>=1?'over':limit&&spent/limit>=.8?'warn':''}" style="width:${pct}%;background:${c.color}"></div></div></div><input class="form-input" type="number" step="1" data-cat-budget="${c.id}" value="${limit||''}" placeholder="Budget"></div>`; }).join('');
 }
-async function financeSaveCategoryBudgets(){ const budgets={}; document.querySelectorAll('[data-cat-budget]').forEach(el=>{ const v=Number(el.value); if(Number.isFinite(v)&&v>0) budgets[el.dataset.catBudget]=v; }); const _prevB=budgetPlainCurrent(), _prevH=budgetHistory(), _prevL=Number(financeState.settings.monthly_limit||0); financeState.settings.category_budgets=budgets; budgetRecordChange(_prevB,_prevH,_prevL); if(!(await saveFinanceSettingsToCloud())) return; financeShowMsg('fin-cat-budget-msg','Category budgets saved.'); financeRenderAll(); }
+async function financeSaveCategoryBudgets(){ const budgets={}; document.querySelectorAll('[data-cat-budget]').forEach(el=>{ const v=Number(el.value); if(Number.isFinite(v)&&v>0) budgets[el.dataset.catBudget]=v; }); const _prevB=budgetPlainCurrent(), _prevH=budgetHistory(), _prevL=Number(financeState.settings.monthly_limit||0), _prevS=budgetSeasonalCfg(); financeState.settings.category_budgets=budgets; budgetRecordChange(_prevB,_prevH,_prevL); seasonalKeep(_prevS); if(!(await saveFinanceSettingsToCloud())) return; financeShowMsg('fin-cat-budget-msg','Category budgets saved.'); financeRenderAll(); }
 let financeGoalOpen=false; function financeToggleGoalForm(){ financeGoalOpen=!financeGoalOpen; document.getElementById('finance-goal-form')?.classList.toggle('hidden', !financeGoalOpen); }
 async function financeSaveGoal(){
   const name=document.getElementById('fin-goal-name').value.trim();
@@ -7646,7 +7646,8 @@ financeRenderCategoryBreakdown = function (txs) {
     if (!wrap) return;
     const now = new Date();
     const totals = financeCategoryTotalsRaw(financeForMonth(financeAllTransactions(), now.getFullYear(), now.getMonth()));
-    const budgets = financeState.settings.category_budgets || {};
+    const ymNow = toDateKey(now).slice(0, 7);
+    const budgets = budgetsAtSeasonal(ymNow, budgetPlainCurrent()).budgets;
     const ids = Object.keys(budgets).filter(id => Number(budgets[id]) > 0)
       .sort((a, b) => (Math.max(0, totals[b] || 0) / budgets[b]) - (Math.max(0, totals[a] || 0) / budgets[a]));
     const edit = document.getElementById('finance-category-budget-edit');
@@ -7670,6 +7671,7 @@ financeRenderCategoryBreakdown = function (txs) {
         </svg>
         <div class="ring-label">${escapeHtml(c.label)}</div>
         <div class="ring-sub ${over ? 'danger-text' : ''}">${over ? financeFmt(-left) + ' over' : financeFmt(left) + ' left'}</div>
+        ${seasonalIsOn(id) ? `<div class="ring-season">${now.toLocaleDateString(undefined, { month: 'short' })} budget ${financeFmt(limit).replace('.00', '')} · seasonal</div>` : ''}
       </div>`;
     }).join('');
   };
@@ -9765,7 +9767,7 @@ function budgetsRenderYear() {
   const months = [];
   for (let m = 0; m < 12; m++) {
     const tx = financeForMonth(all, Y, m);
-    const at = budgetsAt(ymOf(m));
+    const at = budgetsAtSeasonal(ymOf(m));
     const active = m >= startMonth && m <= lastMonth;
     const current = isCurrent && m === now.getMonth();
     months.push({ m, total: financeNetSpentFull(tx), cats: financeCategoryTotalsRaw(tx), active, current,
@@ -9954,6 +9956,9 @@ function budgetRecentMonths(n) {
   return out.reverse(); // oldest → newest
 }
 function budgetSuggest(catId, months, goal) {
+  // Seasonal categories need a full year to average over, and their spikes are the season, not one-offs
+  const seasonal = typeof seasonalIsOn === 'function' && seasonalIsOn(catId) && !BUDGET_FIXED_CATS.has(catId);
+  if (seasonal && months.length < 12) months = budgetRecentMonths(12);
   const n = months.length;
   if (!n) return null;
   const amts = months.map(x => Math.max(0, x.cats[catId] || 0));
@@ -9963,14 +9968,17 @@ function budgetSuggest(catId, months, goal) {
   const med = budgetQuantile(amts, 0.5);
   const oneOffs = [];
   const clean = amts.map((v, i) => {
-    if (n >= 4 && med > 0 && v > med * 2.5 && v - med > 100) { oneOffs.push(months[i].ym); return budgetQuantile(amts.filter((_, j) => j !== i), 0.75); }
+    if (!seasonal && n >= 4 && med > 0 && v > med * 2.5 && v - med > 100) { oneOffs.push(months[i].ym); return budgetQuantile(amts.filter((_, j) => j !== i), 0.75); }
     return v;
   });
   const mean = a => a.reduce((s, v) => s + v, 0) / (a.length || 1);
   const recent3 = mean(clean.slice(-3)), earlier = n >= 6 ? mean(clean.slice(0, -3)) : 0;
   const trend = earlier > 0 && recent3 > earlier * 1.15 ? 'up' : earlier > 0 && recent3 < earlier * 0.85 ? 'down' : 'stable';
   let raw, kind, reason;
-  if (BUDGET_FIXED_CATS.has(catId)) {
+  if (typeof seasonalIsOn === 'function' && seasonalIsOn(catId) && !BUDGET_FIXED_CATS.has(catId)) {
+    kind = 'seasonal'; raw = mean(clean);
+    reason = 'Seasonal — your monthly average; busy months get more automatically';
+  } else if (BUDGET_FIXED_CATS.has(catId)) {
     kind = 'fixed'; raw = [...amts].reverse().find(v => v > 0) || 0;
     reason = 'Fixed cost — matches the latest bill';
   } else if (BUDGET_BILL_CATS.has(catId)) {
@@ -10114,8 +10122,10 @@ budgetRecApply = async function () {
   const prevB = budgetPlainCurrent(), prevH = budgetHistory(), prevL = Number(financeState.settings.monthly_limit || 0);
   const nb = { ...prevB };
   inputs.forEach(el => { const v = Number(el.value); const id = el.dataset.recCat; if (!id || !Number.isFinite(v)) return; if (v > 0) nb[id] = v; else delete nb[id]; });
+  const prevS = budgetSeasonalCfg();
   financeState.settings.category_budgets = nb;
   budgetRecordChange(prevB, prevH, prevL);
+  seasonalKeep(prevS);
   if (!(await saveFinanceSettingsToCloud())) return;
   financeShowMsg('budget-rec-msg', '✓ Applied from this month on');
   financeRenderAll();
@@ -10230,6 +10240,210 @@ document.addEventListener('change', e => {
   if (old) old.outerHTML = html || '';
   else if (html) document.getElementById('receipt-review-body')?.insertAdjacentHTML('afterbegin', html);
 });
+
+// ── Seasonal budgets ───────────────────────────────────
+// A category's budget stays its monthly average — the yearly total (12 × budget) doesn't change —
+// but it's spread across the months you actually spend it (option A).
+// Each month's share comes from:
+//  • your own history: that month vs your typical month, from every past year that has it.
+//    Trust grows with years of data — 1 year counts half, 2 years ¾, 3+ fully — so one odd year
+//    doesn't set the pattern. Swings are capped (0.3× – 5×).
+//  • a starter pattern (optional) for months your data doesn't cover yet; it fades out as your
+//    own data takes over.
+//  • months you set by hand: those stay exactly as set; the rest of the yearly total is spread
+//    over the other months.
+// Stored in category_budgets._seasonal: { cats: { id: { on, starter, manual: { '12': 300 } } } }.
+const SEASONAL_STARTERS = {
+  gifts:     [0.5, 0.9, 0.5, 0.5, 0.8, 0.7, 0.5, 0.5, 0.5, 0.6, 1.5, 4.5],
+  utilities: [1.2, 1.15, 1.0, 0.85, 0.85, 1.05, 1.35, 1.35, 1.05, 0.85, 0.95, 1.15],
+  groceries: [0.95, 0.95, 1, 1, 1, 1, 1, 1, 1, 1, 1.15, 1.2],
+  dining:    [0.9, 1.1, 1, 1, 1, 1, 1.05, 1, 1, 1, 1, 1.15],
+  travel:    [0.6, 0.6, 0.6, 0.8, 0.8, 1.3, 1.8, 1.6, 0.8, 0.6, 1.0, 1.5],
+  clothing:  [0.8, 0.8, 0.9, 0.9, 0.9, 0.9, 0.9, 1.5, 1.1, 0.9, 1.4, 1.2],
+  gas:       [0.9, 0.9, 1, 1, 1, 1.1, 1.15, 1.15, 1, 1, 0.95, 1],
+  household: [0.9, 0.9, 1, 1.2, 1.2, 1, 1, 1, 1, 1, 1, 1.15],
+  entertainment: [0.9, 0.9, 1, 1, 1, 1.1, 1.2, 1.1, 1, 1, 1, 1.2],
+};
+const SEASONAL_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function budgetSeasonalCfg() {
+  const c = financeState.settings.category_budgets && financeState.settings.category_budgets._seasonal;
+  return c && typeof c === 'object' && c.cats ? c : { cats: {} };
+}
+function seasonalKeep(cfg) {
+  if (cfg && Object.keys(cfg.cats || {}).length) financeState.settings.category_budgets = { ...(financeState.settings.category_budgets || {}), _seasonal: cfg };
+}
+function seasonalIsOn(id) { return !!budgetSeasonalCfg().cats[id]?.on; }
+
+// Learned pattern from finished months: ratio of each calendar month to your typical month
+let _seasonalCache = { key: '', data: {} };
+function seasonalLearned(id) {
+  const all = financeAllTransactions();
+  const key = all.length + '|' + (all[0]?.id || '') + '|' + toDateKey(new Date()).slice(0, 7);
+  if (_seasonalCache.key !== key) _seasonalCache = { key, data: {} };
+  if (_seasonalCache.data[id]) return _seasonalCache.data[id];
+  const first = budgetFirstDataYM();
+  const now = new Date();
+  const series = [];
+  if (first) {
+    let d = new Date(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1, 1);
+    const end = new Date(now.getFullYear(), now.getMonth(), 1);            // this month isn't finished
+    while (d < end) {
+      series.push({ y: d.getFullYear(), m: d.getMonth(), v: Math.max(0, financeCategoryTotalsRaw(financeForMonth(all, d.getFullYear(), d.getMonth()))[id] || 0) });
+      d = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+    }
+  }
+  const out = { ratio: Array(12).fill(1), years: Array(12).fill(0), months: series.length };
+  const typical = series.length ? series.reduce((s, x) => s + x.v, 0) / series.length : 0;
+  if (typical > 0) {
+    const sums = Array(12).fill(0);
+    series.forEach(x => { sums[x.m] += x.v / typical; out.years[x.m]++; });
+    for (let m = 0; m < 12; m++) if (out.years[m]) out.ratio[m] = Math.min(5, Math.max(0.3, sums[m] / out.years[m]));
+  }
+  _seasonalCache.data[id] = out;
+  return out;
+}
+
+// 12 monthly budgets for a category at monthly budget B; each with where it came from
+function seasonalPlan(id, B, cfgOverride) {
+  const cfg = cfgOverride || budgetSeasonalCfg().cats[id] || {};
+  const L = seasonalLearned(id);
+  const starter = cfg.starter && SEASONAL_STARTERS[id] ? SEASONAL_STARTERS[id] : null;
+  const sMean = starter ? starter.reduce((a, b) => a + b, 0) / 12 : 1;
+  const trust = n => n <= 0 ? 0 : n === 1 ? 0.5 : n === 2 ? 0.75 : 1;
+  const f = [], src = [];
+  for (let m = 0; m < 12; m++) {
+    const w = trust(L.years[m]);
+    const base = starter ? starter[m] / sMean : 1;
+    f.push((1 - w) * base + w * L.ratio[m]);
+    src.push(w === 0 ? (starter ? 'starter' : 'flat') : w < 1 ? 'learning' : 'learned');
+  }
+  const manual = cfg.manual || {};
+  const yearly = 12 * B;
+  const manualSum = Object.values(manual).reduce((s, v) => s + Number(v || 0), 0);
+  const restF = f.reduce((s, v, m) => s + (manual[m + 1] != null ? 0 : v), 0) || 1;
+  const nice = v => v <= 0 ? 0 : v < 200 ? Math.round(v / 5) * 5 : Math.round(v / 10) * 10;
+  const months = f.map((v, m) => manual[m + 1] != null
+    ? { amt: Number(manual[m + 1]), src: 'set' }
+    : { amt: nice(Math.max(0, yearly - manualSum) * v / restF), src: src[m] });
+  // Rounding leftovers go to the biggest automatic month so the year still adds up exactly
+  const autoIdx = months.map((x, m) => x.src === 'set' ? -1 : m).filter(m => m >= 0);
+  if (autoIdx.length && manualSum <= yearly) {
+    const diff = Math.round((yearly - manualSum - autoIdx.reduce((s2, m) => s2 + months[m].amt, 0)) * 100) / 100;
+    const big = autoIdx.reduce((a, b) => months[b].amt > months[a].amt ? b : a);
+    months[big].amt = Math.max(0, Math.round((months[big].amt + diff) * 100) / 100);
+  }
+  return { months, yearly, manualSum, over: manualSum > yearly };
+}
+function budgetEffective(id, ym, B) {
+  if (!(B > 0) || !seasonalIsOn(id)) return B;
+  return seasonalPlan(id, B).months[Number(ym.slice(5, 7)) - 1].amt;
+}
+function budgetsAtSeasonal(ym, plain) {
+  const at = plain ? { budgets: plain, limit: Number(financeState.settings.monthly_limit || 0) } : budgetsAt(ym);
+  const b = {};
+  Object.entries(at.budgets || {}).forEach(([id, v]) => { if (Number(v) > 0) b[id] = budgetEffective(id, ym, Number(v)); });
+  return { budgets: b, limit: at.limit };
+}
+
+// Categories whose own data already swings by month (≥1.6× or ≤0.5× a typical month)
+function seasonalSuggestions() {
+  const cur = budgetPlainCurrent();
+  return Object.keys(cur).filter(id => !seasonalIsOn(id)).map(id => {
+    const L = seasonalLearned(id);
+    if (L.months < 6) return null;
+    let peak = -1;
+    L.ratio.forEach((r, m) => { if (L.years[m] && r >= 1.6 && (peak < 0 || r > L.ratio[peak])) peak = m; });
+    return peak >= 0 ? { id, peak, ratio: L.ratio[peak] } : null;
+  }).filter(Boolean);
+}
+
+// ── Seasonal budgets sheet
+let _seasonalEdit = null; // { id, m }
+function seasonalOpen() {
+  _seasonalEdit = null;
+  appSheetOpen({ title: 'Seasonal budgets', html: '<div id="seasonal-body"></div>', onOpen: () => seasonalRender() });
+}
+function seasonalRender() {
+  const el = document.getElementById('seasonal-body');
+  if (!el) return;
+  const cur = budgetPlainCurrent();
+  const cfg = budgetSeasonalCfg();
+  const ids = Object.keys(cur);
+  if (!ids.length) { el.innerHTML = '<div class="metric-sub">Add category budgets first — seasonal spreads each one across the year.</div>'; return; }
+  const sugg = seasonalSuggestions();
+  const order = id => (cfg.cats[id]?.on ? 0 : sugg.find(s => s.id === id) ? 1 : SEASONAL_STARTERS[id] ? 2 : 3);
+  ids.sort((a, b) => order(a) - order(b) || cur[b] - cur[a]);
+  const thisM = new Date().getMonth();
+  const suggHtml = sugg.length
+    ? `<div class="seasonal-hint"><strong>Looks seasonal in your data:</strong> ${sugg.map(s => `${escapeHtml(financeCat(s.id).label)} (${SEASONAL_MONTHS[s.peak]} ${s.ratio.toFixed(1)}×)`).join(', ')}</div>` : '';
+  el.innerHTML = `<div class="metric-sub seasonal-intro">Keeps each budget's yearly total, but gives more to the months you usually spend more and less to quiet ones. Learns from your history; you can set any month.</div>${suggHtml}` +
+    ids.map(id => {
+      const c = financeCat(id), B = cur[id], cc = cfg.cats[id] || {};
+      const head = `<div class="seasonal-head">
+          <span class="tx-dot" style="background:${c.color}"></span>
+          <span class="seasonal-name">${escapeHtml(c.label)}</span>
+          <span class="seasonal-base">${financeFmt(B).replace('.00', '')}/mo · ${financeFmt(B * 12).replace('.00', '')}/yr</span>
+          <label class="seasonal-switch"><input type="checkbox" ${cc.on ? 'checked' : ''} onchange="seasonalToggle('${id}', this.checked)" aria-label="Seasonal ${escapeHtml(c.label)}"><span></span></label>
+        </div>`;
+      if (!cc.on) return `<div class="seasonal-cat off">${head}</div>`;
+      const plan = seasonalPlan(id, B);
+      const max = Math.max(...plan.months.map(x => x.amt), 1);
+      const grid = plan.months.map((x, m) => `<button type="button" class="seasonal-month ${x.src} ${m === thisM ? 'now' : ''} ${_seasonalEdit && _seasonalEdit.id === id && _seasonalEdit.m === m ? 'editing' : ''}" onclick="seasonalEditMonth('${id}', ${m})">
+          <span class="sm-bar" style="height:${Math.max(6, x.amt / max * 100)}%"></span>
+          <span class="sm-mo">${SEASONAL_MONTHS[m].slice(0, 3)}</span><span class="sm-amt">${budgetsShort(x.amt)}</span></button>`).join('');
+      const editing = _seasonalEdit && _seasonalEdit.id === id;
+      const editor = editing ? `<div class="seasonal-editor">
+          <label>${SEASONAL_MONTHS[_seasonalEdit.m]} budget</label>
+          <input class="form-input" type="number" inputmode="decimal" min="0" step="5" id="seasonal-edit-input" value="${plan.months[_seasonalEdit.m].amt}">
+          <button class="save-btn" type="button" onclick="seasonalSaveMonth()">Set</button>
+          ${cc.manual && cc.manual[_seasonalEdit.m + 1] != null ? '<button class="small-btn" type="button" onclick="seasonalClearMonth()">Auto</button>' : ''}
+        </div>` : '';
+      const learnedAny = plan.months.some(x => x.src === 'learning' || x.src === 'learned');
+      return `<div class="seasonal-cat">${head}
+        <div class="seasonal-grid">${grid}</div>${editor}
+        <div class="seasonal-foot">
+          ${SEASONAL_STARTERS[id] ? `<label class="seasonal-check"><input type="checkbox" ${cc.starter ? 'checked' : ''} onchange="seasonalSetStarter('${id}', this.checked)"> Starter pattern</label>` : ''}
+          <span class="seasonal-legend">${learnedAny ? '<i class="lg learned"></i>from your data ' : ''}${cc.starter ? '<i class="lg starter"></i>starter ' : ''}<i class="lg set"></i>set by you</span>
+        </div>
+        ${plan.over ? `<div class="seasonal-warn">Months you set add up to ${financeFmt(plan.manualSum)}, more than the yearly ${financeFmt(plan.yearly)} — other months are at $0.</div>` : ''}
+      </div>`;
+    }).join('');
+  if (_seasonalEdit) setTimeout(() => { const i = document.getElementById('seasonal-edit-input'); i?.focus(); i?.select(); }, 30);
+}
+async function seasonalSave() {
+  const cfg = budgetSeasonalCfg();
+  financeState.settings.category_budgets = { ...(financeState.settings.category_budgets || {}), _seasonal: cfg };
+  _seasonalCache.key = '';
+  await saveFinanceSettingsToCloud();
+  try { financeRenderBudgets(); } catch {}
+  seasonalRender();
+}
+function seasonalCfgFor(id) {
+  const cfg = budgetSeasonalCfg();
+  cfg.cats[id] = cfg.cats[id] || { on: false, starter: !!SEASONAL_STARTERS[id], manual: {} };
+  financeState.settings.category_budgets = { ...(financeState.settings.category_budgets || {}), _seasonal: cfg };
+  return cfg.cats[id];
+}
+function seasonalToggle(id, on) { seasonalCfgFor(id).on = !!on; _seasonalEdit = null; seasonalSave(); }
+function seasonalSetStarter(id, on) { seasonalCfgFor(id).starter = !!on; seasonalSave(); }
+function seasonalEditMonth(id, m) { _seasonalEdit = (_seasonalEdit && _seasonalEdit.id === id && _seasonalEdit.m === m) ? null : { id, m }; seasonalRender(); }
+function seasonalSaveMonth() {
+  if (!_seasonalEdit) return;
+  const v = Number(document.getElementById('seasonal-edit-input')?.value);
+  if (!Number.isFinite(v) || v < 0) return;
+  const c = seasonalCfgFor(_seasonalEdit.id);
+  c.manual = { ...(c.manual || {}), [_seasonalEdit.m + 1]: Math.round(v * 100) / 100 };
+  _seasonalEdit = null;
+  seasonalSave();
+}
+function seasonalClearMonth() {
+  if (!_seasonalEdit) return;
+  const c = seasonalCfgFor(_seasonalEdit.id);
+  const man = { ...(c.manual || {}) }; delete man[_seasonalEdit.m + 1]; c.manual = man;
+  _seasonalEdit = null;
+  seasonalSave();
+}
 
 </script>
 <!-- ── Drill-down modal (category or merchant) ── -->
