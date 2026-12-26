@@ -3744,3 +3744,31 @@ body.item-card-open .bottom-nav { display: none; }
 .by-dot.nobudget { background: transparent; border-style: dashed; opacity: .5; }
 .by-plot .by-bar.inactive { opacity: .25; }
 .by-months span.inactive { opacity: .4; }
+
+/* ── Calendar: today = filled date number, selected = outline ── */
+.calendar-day.today:not(.selected) { box-shadow: none; }
+.calendar-day.today .cal-num { display: inline-flex; align-self: flex-start; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin: -3px 0 0 -3px; padding: 0 4px; border-radius: 6px; background: var(--text); color: var(--bg); font-weight: 800; }
+.cal-day-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); font-weight: 600; padding: 2px 2px 6px; }
+.cal-day-head strong { color: var(--text); font-weight: 800; }
+.cal-day-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; color: var(--muted); font-size: 14px; }
+.cal-day-log { min-height: 36px; padding: 6px 16px; }
+
+/* ── Nothing spills out of a card ── */
+.form-input, .form-select, select.form-input, textarea.form-input { max-width: 100%; min-width: 0; box-sizing: border-box; }
+input[type="month"].form-input, input[type="date"].form-input { -webkit-appearance: none; appearance: none; width: 100%; display: block; }
+input[type="month"]::-webkit-date-and-time-value, input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+.form-group { min-width: 0; }
+.month-field { position: relative; }
+.month-field-ph { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; font-size: 15px; }
+.month-field.has-value .month-field-ph { display: none; }
+/* Return / Price Match: two equal halves */
+.finance-return-type-toggle { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.finance-return-type-toggle .mode-btn { min-width: 0; white-space: nowrap; }
+/* Home recap line wraps instead of cutting off */
+.recap-row-text { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
+/* Sideways chip rows: fade at the edge so they look scrollable */
+.merchant-chips { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+.month-field input:invalid { color: transparent; }
+.month-field input:valid ~ .month-field-ph { display: none; }
+.month-field.has-value .month-field-ph { display: block; }
+.month-field input:valid ~ .month-field-ph { display: none; }

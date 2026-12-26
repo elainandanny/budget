@@ -130,14 +130,14 @@
                 <!-- Return type toggle: Return vs Price Match -->
                 <div class="mode-toggle finance-return-type-toggle mb-12">
                   <button class="mode-btn active" id="fin-return-type-return" type="button" onclick="financeSetReturnSubType('return')">Return</button>
-                  <button class="mode-btn" id="fin-return-type-pricematch" type="button" onclick="financeSetReturnSubType('price_match')" style="min-width:110px;">💲 Price Match</button>
+                  <button class="mode-btn" id="fin-return-type-pricematch" type="button" onclick="financeSetReturnSubType('price_match')">💲 Price Match</button>
                 </div>
                 <div id="fin-pricematch-note" class="hidden" style="font-size:12px;color:var(--muted);margin-bottom:8px;padding:8px 10px;background:var(--surface2);border-radius:8px;">💲 Price Match: item kept but price was reduced. Enter the refund amount you received (tax included).</div>
                 <div id="fin-return-linked" class="return-linked hidden"></div>
                 <div id="fin-return-finder">
                 <div class="form-row three finance-return-filters">
                   <div class="form-group"><label class="form-label">Filter by merchant</label><input class="form-input" id="fin-return-merchant-filter" list="finance-store-options" placeholder="Auto uses merchant above" oninput="financePopulateReturnLinks()"></div>
-                  <div class="form-group"><label class="form-label">Month</label><input class="form-input" type="month" id="fin-return-month-filter" onchange="financePopulateReturnLinks()"></div>
+                  <div class="form-group"><label class="form-label">Month</label><div class="month-field"><input class="form-input" type="month" id="fin-return-month-filter" required onchange="financePopulateReturnLinks()"><span class="month-field-ph">Any month</span></div></div>
                   <div class="form-group"><label class="form-label">Category</label><select class="form-select" id="fin-return-cat-filter" onchange="financePopulateReturnLinks()"></select></div>
                 </div>
                 <div class="form-row">
@@ -3788,6 +3788,8 @@ function financeRenderCalendar(){
   const weeks = Math.ceil((first.getDay() + daysInMonth) / 7); // no all-next-month row
   const todayKey = toDateKey(new Date());
   const monthKey = `${y}-${String(m+1).padStart(2,'0')}`;
+  // Selected day: what you tapped, else today (this month), else the latest day with spending
+  const calSel = financeSelectedCalendarDate || (monthKey === todayKey.slice(0, 7) ? todayKey : ([...byDate.keys()].filter(k => k.startsWith(monthKey)).sort().pop() || ''));
 
   // What each day of this month cost (follows the Discretionary toggle)
   const dayAmt = new Map();
@@ -3810,7 +3812,7 @@ function financeRenderCalendar(){
     const key = toDateKey(d);
     const hasTx = byDate.has(key);
     const muted = d.getMonth() !== m;
-    const selected = financeSelectedCalendarDate === key;
+    const selected = calSel === key;
     const amt = !muted ? (dayAmt.get(key) || 0) : 0;
     const lv = muted ? 0 : level(amt);
     const amtHtml = muted || !hasTx ? '' :
@@ -3824,13 +3826,18 @@ function financeRenderCalendar(){
   document.getElementById('finance-calendar-summary')?.remove();
   grid.innerHTML = cells.join('');
   const monthPrefix = `${y}-${String(m+1).padStart(2,'0')}`;
-  const defaultDate = financeSelectedCalendarDate || [...byDate.keys()].filter(k=>k.startsWith(monthPrefix)).sort().pop() || '';
+  const defaultDate = calSel;
   const selected = byDate.get(defaultDate) || [];
+  const isToday = defaultDate === todayKey;
+  const dayName = defaultDate ? new Date(defaultDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : '';
   if(!selected.length){
-    details.innerHTML = '<div class="metric-sub">Tap a shaded day to see transaction details.</div>';
+    details.innerHTML = defaultDate
+      ? `<div class="cal-day-empty"><span>${isToday ? 'Nothing logged today' : 'Nothing logged on ' + dayName}</span>${isToday ? '<button class="save-btn cal-day-log" type="button" onclick="navGo(\'add-expense\')">+ Log</button>' : ''}</div>`
+      : '<div class="metric-sub">Tap a day to see what was spent.</div>';
     return;
   }
-  details.innerHTML = selected.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))).map(t =>
+  const dayTotal = financeNetSpent(selected);
+  details.innerHTML = `<div class="cal-day-head"><span>${isToday ? 'Today · ' : ''}${dayName}</span><strong>${financeFmt(dayTotal)}</strong></div>` + selected.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))).map(t =>
     (t.id === financeEditingTransactionId && financeHistoryView === 'calendar') ? financeEditTransactionCard(t) : financeTransactionCard(t)
   ).join('');
 }
@@ -8072,10 +8079,21 @@ document.addEventListener('focusin', e => {
   if (el.matches?.('input:not([type="checkbox"]):not([type="date"]), textarea, select') && !el.closest('.app-sheet, .drilldown-sheet, .item-card')) {
     // Room below the form so the last field can still move up above the keyboard
     clearTimeout(financeKeepInView._t);
-    if (el.matches('input:not([type="date"]), textarea')) document.body.classList.add('typing');
+    financeUpdateTypingClass();
     financeKeepInView(el);
   }
 });
+// The bottom bar hides (and room is added below the form) only while the on-screen keyboard is
+// actually showing — iPhone doesn't open the keyboard for the automatic focus on New expense,
+// so hiding on focus alone made the bar vanish for nothing.
+function financeUpdateTypingClass() {
+  const vv = window.visualViewport;
+  const keyboard = vv ? (window.innerHeight - vv.height) > 150 : false;
+  const ae = document.activeElement;
+  const typing = keyboard && ae && ae.matches?.('input:not([type="checkbox"]):not([type="date"]):not([type="month"]), textarea') && !ae.closest('.app-sheet, .drilldown-sheet, .item-card');
+  document.body.classList.toggle('typing', !!typing);
+}
+window.visualViewport?.addEventListener('resize', () => setTimeout(financeUpdateTypingClass, 30));
 document.addEventListener('focusout', () => {
   clearTimeout(financeKeepInView._t);
   financeKeepInView._t = setTimeout(() => {
