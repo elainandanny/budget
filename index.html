@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-30.2" />
+<link rel="stylesheet" href="styles.css?v=2026-12-30.3" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -5822,10 +5822,10 @@ function receiptRotate() {
 }
 
 // ── One Claude call → raw tool input ───────────────────
-async function receiptCallClaude(model, parts) {
+async function receiptCallClaude(model, parts, feedback) {
   const { data: { session } } = await supabaseClient.auth.getSession();
   const content = parts.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }));
-  content.push({ type: 'text', text: parts.length > 1 ? `${parts.length} overlapping parts of one receipt, top to bottom.` : 'Parse this receipt.' });
+  content.push({ type: 'text', text: (parts.length > 1 ? `${parts.length} overlapping parts of one receipt, top to bottom.` : 'Parse this receipt.') + (feedback ? '\n\n' + feedback : '') });
 
   const response = await fetch(RECEIPT_ENDPOINT, {
     method: 'POST',
@@ -5933,36 +5933,72 @@ function receiptFromRaw(raw) {
 
 // Haiku first; Sonnet only if the numbers don't add up or the reply was cut off.
 // Within each step, a model that errors (e.g. retired) falls through to the next one.
-async function receiptCallFirstWorking(models, parts) {
+async function receiptCallFirstWorking(models, parts, feedback) {
   let lastErr = null;
   for (const model of models) {
-    try { return await receiptCallClaude(model, parts); }
+    try { return await receiptCallClaude(model, parts, feedback); }
     catch (err) { lastErr = err; console.warn('[receipt]', model, 'failed:', err.message); }
   }
   throw lastErr || new Error('Could not reach the receipt reader.');
 }
+
+// Cost cap: automatic reads stay under 1¢. Haiku reads; if the totals don't add up, Haiku reads
+// again with the exact mismatch spelled out. Sonnet (~1¢) only runs when you tap "Re-check".
+const RECEIPT_AUTO_CAP = 0.01; // dollars per receipt, automatic reads only
+function receiptMismatchHint(raw) {
+  const sum = (raw.items || []).reduce((s, i) => s + (Number(i.a) || 0), 0);
+  const target = typeof raw.sub === 'number' ? raw.sub : (typeof raw.tot === 'number' ? raw.tot - (Number(raw.tax) || 0) : null);
+  const prev = JSON.stringify({ sub: raw.sub, tax: raw.tax, tot: raw.tot, items: (raw.items || []).map(i => [i.n, i.a, i.t]) });
+  return `Your first reading doesn't add up: the items total $${sum.toFixed(2)}` +
+    (target != null ? ` but the receipt's subtotal is $${target.toFixed(2)} (off by $${(sum - target).toFixed(2)}).` : '.') +
+    ` Re-read it carefully: subtract every discount/coupon line printed under an item (e.g. "0000404978 /2990929 2.00-"), check each price digit by digit, drop VOID pairs, and check the tax letters (A = taxable at Costco). First reading for reference: ${prev}`;
+}
 async function receiptScan(parts, onStatus) {
-  let best = null, lastErr = null, checkFailed = '';
+  let best = null, lastErr = null;
   const calls = [];
-  for (const [step, models] of [['first', RECEIPT_MODELS_FIRST], ['check', RECEIPT_MODELS_CHECK]]) {
-    if (step === 'check') onStatus?.('Double-checking the totals…');
-    let r;
-    try { r = await receiptCallFirstWorking(models, parts); }
-    catch (err) { lastErr = err; if (step === 'check') checkFailed = err.message || 'unavailable'; continue; }
+  const spent = () => receiptUsageSummary(calls).cost;
+  const take = r => {
     calls.push({ model: r.model, in: r.usage?.input_tokens || 0, out: r.usage?.output_tokens || 0 });
     r.chk = receiptCheck(r.raw);
     console.log('[receipt]', r.model, r.usage, r.chk, r.truncated ? 'TRUNCATED' : '');
     const score = x => (x.truncated ? 1e6 : 0) + (x.chk.ok ? 0 : x.chk.off);
     if (!best || score(r) < score(best)) best = r;
-    if (r.chk.ok && !r.truncated) break;
-  }
+  };
+  try { take(await receiptCallFirstWorking(RECEIPT_MODELS_FIRST, parts)); } catch (err) { lastErr = err; }
   if (!best) throw lastErr || new Error('Could not read this receipt.');
+  // Second, cheap read with the mismatch explained — only if it keeps us under the cap
+  if ((!best.chk.ok || best.truncated) && spent() * 2 < RECEIPT_AUTO_CAP) {
+    onStatus?.('Double-checking the totals…');
+    try { take(await receiptCallFirstWorking(RECEIPT_MODELS_FIRST, parts, receiptMismatchHint(best.raw))); } catch (err) { console.warn('[receipt] second read failed:', err.message); }
+  }
   const parsed = receiptFromRaw(best.raw);
   parsed._usage = receiptUsageSummary(calls);
-  if (checkFailed) { parsed._usage.checkFailed = checkFailed; console.error('[receipt] double-check failed:', checkFailed); }
+  if (!best.chk.ok || best.truncated) parsed._usage.needsCheck = true;
   receiptUsageRecord(parsed._usage);
   if (!parsed.items.length) throw new Error('No items found. Make sure the receipt is well-lit and fully visible.');
   return parsed;
+}
+
+// "Re-check with Sonnet" (≈1¢) — only when you tap it
+async function receiptRecheckSonnet(btn) {
+  if (!_receiptImageParts?.length || !_receiptParsed) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Re-checking…'; }
+  try {
+    const r = await receiptCallFirstWorking(RECEIPT_MODELS_CHECK, _receiptImageParts);
+    const usage = receiptUsageSummary([{ model: r.model, in: r.usage?.input_tokens || 0, out: r.usage?.output_tokens || 0 }]);
+    receiptUsageRecord(usage);
+    const prevUsage = _receiptParsed._usage || { calls: [], in: 0, out: 0, cost: 0 };
+    const chk = receiptCheck(r.raw);
+    const merged = { calls: [...(prevUsage.calls || []), ...usage.calls], in: (prevUsage.in || 0) + usage.in, out: (prevUsage.out || 0) + usage.out, cost: (prevUsage.cost || 0) + usage.cost, sonnet: true, needsCheck: !chk.ok };
+    const next = receiptFromRaw(r.raw);
+    next._usage = merged;
+    _receiptParsed = next;
+    receiptRenderReview(next);
+    appToast(chk.ok ? '✓ Sonnet re-read matches the receipt' : 'Sonnet re-read still doesn\u2019t match — check the prices');
+  } catch (err) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Re-check with Sonnet'; }
+    appToast('Re-check failed: ' + err.message, { error: true });
+  }
 }
 
 // ── Analyze (single receipt) ───────────────────────────
@@ -6132,7 +6168,7 @@ function receiptRenderReview(parsed) {
       const amtText  = isDiscount ? `-${financeFmt(Math.abs(item.amount))}` : financeFmt(item.amount);
 
       const itemCatOpts = FINANCE_CATS
-        .map(c => `<option value="${c.id}" ${c.id === (item._editedCategory || item.category) ? 'selected' : ''}>${c.emoji} ${c.label}</option>`)
+        .map(c => `<option value="${c.id}" ${c.id === (item._editedCategory || item.category) ? 'selected' : ''}>${c.label}</option>`)
         .join('');
 
       const subcatBadge = isTip ? `<span class="receipt-subcat-badge tip">💰 Tip</span>`
@@ -9489,8 +9525,13 @@ function receiptUsageLineHtml(u) {
   if (u?.pasted) return `<div class="receipt-usage-line">Pasted from chat · no API cost</div>`;
   if (!u || !u.calls?.length) return '';
   const nice = m => { const x = String(m).match(/claude-(haiku|sonnet|opus)-(\d+)-(\d+)/); return x ? x[1][0].toUpperCase() + x[1].slice(1) + ' ' + x[2] + '.' + x[3] : m; };
-  const who = u.calls.map(c => nice(c.model)).join(' + ') + (u.calls.length > 1 ? ' double-check' : '');
-  const warn = u.checkFailed ? `<div class="receipt-usage-warn">⚠ Totals didn't match and the double-check couldn't run (${escapeHtml(u.checkFailed).slice(0, 80)}). Check the prices above before saving.</div>` : '';
+  const counts = []; u.calls.forEach(c => { const n = nice(c.model); const hit = counts.find(x => x.n === n); hit ? hit.k++ : counts.push({ n, k: 1 }); });
+  const who = counts.map(x => x.n + (x.k > 1 ? ' ×' + x.k : '')).join(' + ');
+  const last = u.calls[u.calls.length - 1] || { in: 0, out: 0 };
+  const [pi, po] = RECEIPT_PRICES[RECEIPT_MODELS_CHECK[0]] || [2, 10];
+  const sonnetEst = (last.in * pi + last.out * po) / 1e6;
+  const warn = u.needsCheck ? `<div class="receipt-usage-warn">⚠ Totals still don't match after a second read. Check the prices above, or
+      <button class="small-btn receipt-recheck-btn" type="button" onclick="receiptRecheckSonnet(this)">Re-check with Sonnet (≈${receiptFmtCost(sonnetEst)})</button></div>` : '';
   return `${warn}<div class="receipt-usage-line">Read by ${who} · ${u.in.toLocaleString()} in / ${u.out.toLocaleString()} out · ≈${receiptFmtCost(u.cost)}</div>`;
 }
 
