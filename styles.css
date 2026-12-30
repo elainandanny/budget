@@ -3832,3 +3832,4 @@ input[type="month"]::-webkit-date-and-time-value, input[type="date"]::-webkit-da
 .receipt-paste-steps { margin: 0 0 2px; padding-left: 20px; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
 .receipt-paste-steps li::marker { color: var(--muted); font-weight: 700; }
 .receipt-paste-steps .small-btn { min-height: 32px; padding: 4px 12px; }
+.receipt-usage-warn { margin: 10px 2px 0; font-size: 12.5px; color: var(--danger); text-align: center; line-height: 1.4; }
