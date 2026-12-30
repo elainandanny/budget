@@ -5596,8 +5596,10 @@ function receiptFileChosen(e) {
 // called when Haiku's numbers don't add up (items vs subtotal vs total).
 // Each step lists models newest first: if Anthropic retires one (Sonnet 4.5 was retired on
 // Nov 30, 2026 and the double-check silently stopped working), the next one is tried.
-const RECEIPT_MODELS_FIRST  = ['claude-haiku-5-5', 'claude-haiku-4-5'];
-const RECEIPT_MODELS_CHECK  = ['claude-sonnet-5-6', 'claude-sonnet-5-5'];
+// Sonnet 5.6 reads every receipt (≈1.25¢ for a Costco-size one); if its totals don't add up it
+// reads once more with the mismatch spelled out.
+const RECEIPT_MODELS_FIRST  = ['claude-sonnet-5-6', 'claude-sonnet-5-5'];
+const RECEIPT_MODELS_CHECK  = RECEIPT_MODELS_FIRST;
 const RECEIPT_MODEL          = RECEIPT_MODELS_FIRST[0];
 const RECEIPT_MODEL_FALLBACK = RECEIPT_MODELS_CHECK[0];
 const RECEIPT_MAX_SIDE       = 1568; // Claude shrinks anything bigger, so never upload more
@@ -5942,8 +5944,7 @@ async function receiptCallFirstWorking(models, parts, feedback) {
   throw lastErr || new Error('Could not reach the receipt reader.');
 }
 
-// Haiku 5.5 reads; if the totals don't add up, Haiku reads again with the exact mismatch spelled
-// out; if it still doesn't add up, Sonnet takes a closer look — all automatic.
+// Sonnet 5.6 reads; if the totals don't add up, it reads again with the exact mismatch spelled out.
 function receiptMismatchHint(raw) {
   const sum = (raw.items || []).reduce((s, i) => s + (Number(i.a) || 0), 0);
   const target = typeof raw.sub === 'number' ? raw.sub : (typeof raw.tot === 'number' ? raw.tot - (Number(raw.tax) || 0) : null);
@@ -5966,17 +5967,12 @@ async function receiptScan(parts, onStatus) {
   try { take(await receiptCallFirstWorking(RECEIPT_MODELS_FIRST, parts)); } catch (err) { lastErr = err; }
   if (!best) throw lastErr || new Error('Could not read this receipt.');
   const bad = () => !best.chk.ok || best.truncated;
-  // 2nd: cheap Haiku re-read with the mismatch spelled out
+  // 2nd: re-read with the mismatch spelled out
   if (bad()) {
     onStatus?.('Double-checking the totals…');
     try { take(await receiptCallFirstWorking(RECEIPT_MODELS_FIRST, parts, receiptMismatchHint(best.raw))); } catch (err) { console.warn('[receipt] second read failed:', err.message); }
   }
-  // 3rd: Sonnet, automatically, only if Haiku still can't make it add up
-  let checkFailed = '';
-  if (bad()) {
-    onStatus?.('Taking a closer look…');
-    try { take(await receiptCallFirstWorking(RECEIPT_MODELS_CHECK, parts, receiptMismatchHint(best.raw))); } catch (err) { checkFailed = err.message || 'unavailable'; console.error('[receipt] Sonnet check failed:', checkFailed); }
-  }
+  const checkFailed = '';
   const parsed = receiptFromRaw(best.raw);
   parsed._usage = receiptUsageSummary(calls);
   if (bad()) parsed._usage.needsCheck = true;
@@ -9537,7 +9533,7 @@ function receiptUsageLineHtml(u) {
   const last = u.calls[u.calls.length - 1] || { in: 0, out: 0 };
   const [pi, po] = RECEIPT_PRICES[RECEIPT_MODELS_CHECK[0]] || [2, 10];
   const sonnetEst = (last.in * pi + last.out * po) / 1e6;
-  const warn = u.needsCheck ? `<div class="receipt-usage-warn">⚠ ${u.checkFailed ? `The Sonnet check couldn't run (${escapeHtml(u.checkFailed).slice(0, 60)}).` : 'Totals still don\u2019t match after a closer look.'} Check the prices above before saving.</div>` : '';
+  const warn = u.needsCheck ? `<div class="receipt-usage-warn">⚠ ${u.checkFailed ? `The Sonnet check couldn't run (${escapeHtml(u.checkFailed).slice(0, 60)}).` : 'Totals still don\u2019t match after a second read.'} Check the prices above before saving.</div>` : '';
   return `${warn}<div class="receipt-usage-line">Read by ${who} · ${u.in.toLocaleString()} in / ${u.out.toLocaleString()} out · ≈${receiptFmtCost(u.cost)}</div>`;
 }
 
