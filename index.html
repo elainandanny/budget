@@ -24,7 +24,7 @@
 </script>
 <!-- Bump ?v= whenever styles.css changes. Browsers (and GitHub Pages) cache the
      stylesheet, so without a new version they can pair new HTML with old CSS. -->
-<link rel="stylesheet" href="styles.css?v=2026-12-26.2" />
+<link rel="stylesheet" href="styles.css?v=2026-12-30.1" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -9523,8 +9523,12 @@ function receiptPasteOpen() {
   appSheetOpen({
     title: 'Paste receipt',
     html: `<div class="receipt-paste">
-      <div class="metric-sub">Send receipt photos to Claude with your receipt brief, then paste the reply here. Several receipts at once are fine.</div>
-      <textarea id="receipt-paste-text" class="form-input receipt-paste-text" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste the code block from Claude here"></textarea>
+      <ol class="receipt-paste-steps">
+        <li><button class="small-btn" type="button" onclick="receiptCopyBrief(this)">📋 Copy AI instructions</button></li>
+        <li>Paste them into Claude, ChatGPT or Gemini with your receipt photo(s)</li>
+        <li>Copy the reply and paste it below</li>
+      </ol>
+      <textarea id="receipt-paste-text" class="form-input receipt-paste-text" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste the AI's reply here"></textarea>
       <div class="receipt-paste-err" id="receipt-paste-err"></div>
       <div class="btn-row">
         <button class="save-btn" type="button" onclick="receiptPasteProcess()">Review</button>
@@ -9546,13 +9550,73 @@ async function receiptPasteFromClipboard() {
   }
 }
 
+// Instructions to give any chatbot with the receipt photo, so the reply pastes cleanly
+function receiptBriefText() {
+  const cats = FINANCE_CATS.map(c => c.id).join(', ');
+  return `Read the receipt photo(s) and reply with ONLY one JSON code block in this exact format — no other text. Several receipts: put them in one JSON array.
+
+{"m":"Costco","d":"2026-12-30","sub":142.80,"tax":2.04,"tot":144.84,"pay":"credit","items":[
+{"n":"Dawn Platinum","a":7.99,"c":"household","t":1},
+{"n":"Olive Oil 1 Gal","a":43.58,"q":2,"c":"groceries","t":0},
+{"n":"Bananas","a":1.67,"q":2.83,"u":"lb","c":"groceries","t":0}]}
+
+m = store, d = date YYYY-MM-DD, sub = printed SUBTOTAL (null if none), tax = printed TAX (null if none), tot = amount paid, pay = credit | debit | cash | other.
+items (one per purchased line, in order):
+- n = readable English name (skip SKU numbers and non-English duplicate lines)
+- a = amount charged for the line AFTER its own discount/coupon line ("2.00-", "Discount -0.75", "Qty Pkg Disc.", "/1234567 5.00-"). Never list discount, subtotal, tax, total, payment, savings or "You saved" lines as items. "Regular price X, you saved Y" is info only — the printed price is already reduced.
+- q = count if more than 1, or the weight for weight-priced lines; u = "lb"/"oz"/"kg" only for weight-priced lines
+- t = 1 taxable, 0 not. Costco: A = taxable, E/F = exempt. Elsewhere T/TX/* = taxable, F/E = food/exempt. If tax is 0, every t = 0.
+- c = one of: ${cats}
+- VOID lines and their matching negative line cancel out — leave both out.
+Check before answering: items add up to sub, and sub + tax = tot. Use straight quotes ("), not curly ones.`;
+}
+async function receiptCopyBrief(btn) {
+  const text = receiptBriefText();
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch {} ta.remove();
+  }
+  if (btn) { const old = btn.textContent; btn.textContent = '✓ Copied'; setTimeout(() => { btn.textContent = old; }, 1800); }
+}
+
+// Fix the usual chatbot slips before parsing: smart quotes, trailing commas, and an
+// "items" list written without [ ] (e.g. "items":{...},{...},"subtotal":...)
+function receiptPasteRepair(t) {
+  t = t.replace(/[“”„‟″]/g, '"').replace(/[‘’]/g, "'").replace(/,\s*([}\]])/g, '$1');
+  const keyRe = /"(items|lines|products)"\s*:\s*\{/g;
+  let m;
+  while ((m = keyRe.exec(t))) {
+    const open = m.index + m[0].length - 1;           // position of the first {
+    let i = open, depth = 0, inStr = false, esc = false, end = -1;
+    for (; i < t.length; i++) {
+      const ch = t[i];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') { inStr = true; continue; }
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          const rest = t.slice(i + 1).match(/^\s*,\s*(.)/);
+          if (rest && rest[1] === '{') continue;        // another item follows
+          end = i + 1; break;                           // list ends here
+        }
+      }
+    }
+    if (end < 0) break;
+    t = t.slice(0, open) + '[' + t.slice(open, end) + ']' + t.slice(end);
+    keyRe.lastIndex = end + 2;
+  }
+  return t;
+}
+
 function receiptPasteParse(text) {
-  const t = String(text || '').replace(/```[a-z]*\s*/gi, '').replace(/```/g, '').replace(/[“”]/g, '"').trim();
+  let t = String(text || '').replace(/```[a-z]*\s*/gi, '').replace(/```/g, '').trim();
   if (!t) throw new Error('Nothing pasted yet.');
+  t = receiptPasteRepair(t);
   let data;
   try { data = JSON.parse(t); }
   catch {
-    // Several objects in a row (or text around them): pull out each top-level {…}
     data = [];
     let depth = 0, start = -1, inStr = false, esc = false;
     for (let i = 0; i < t.length; i++) {
@@ -9561,32 +9625,69 @@ function receiptPasteParse(text) {
       if (ch === '"') inStr = true;
       else if (ch === '{') { if (depth++ === 0) start = i; }
       else if (ch === '}' && depth > 0 && --depth === 0) {
-        try { data.push(JSON.parse(t.slice(start, i + 1))); } catch { throw new Error('Part of the paste isn\'t valid — copy the whole reply and try again.'); }
+        try { data.push(JSON.parse(t.slice(start, i + 1))); } catch { throw new Error('Part of the paste isn\'t valid. Tap "Copy AI instructions", send them with the photo, and paste the new reply.'); }
       }
     }
     if (!data.length) throw new Error('That doesn\'t look like receipt data. Copy the code block from the chat.');
   }
+  // A list of bare items (no receipt wrapper) → one receipt
+  if (Array.isArray(data) && data.length && data.every(x => x && !x.items && !x.lines && (x.n || x.name))) data = { items: data };
   const list = Array.isArray(data) ? data : Array.isArray(data?.receipts) ? data.receipts : [data];
-  const num = v => v == null || v === '' ? null : Number(String(v).replace(/[$,]/g, ''));
+  const num = v => v == null || v === '' ? null : Number(String(v).replace(/[$,\s]/g, ''));
+  const isoDate = d => {
+    if (!d) return null;
+    const s2 = String(d).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s2)) return s2.slice(0, 10);
+    const m2 = s2.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);
+    if (m2) { const y = m2[3].length === 2 ? '20' + m2[3] : m2[3]; return `${y}-${m2[1].padStart(2, '0')}-${m2[2].padStart(2, '0')}`; }
+    return null;
+  };
+  if (typeof icBuildKnown === 'function' && !icKnown) { try { icBuildKnown(); } catch {} }
+  const remembered = (store, name) => {
+    if (!icKnown) return null;
+    const k = String(name || '').trim().toLowerCase();
+    return icKnown.byStore.get(String(store || '').trim().toLowerCase() + '|' + k) || icKnown.any.get(k) || null;
+  };
+  const validCat = c => FINANCE_CATS.some(x => x.id === c) ? c : null;
   return list.map((r, k) => {
-    const items = r.items || r.lines;
+    const items = r.items || r.lines || r.products;
     if (!Array.isArray(items) || !items.length) throw new Error(`Receipt ${k + 1} has no items.`);
-    return {
-      m: r.m ?? r.merchant ?? r.store ?? '',
-      d: r.d ?? r.date ?? null,
+    const store = r.m ?? r.merchant ?? r.store ?? r.vendor ?? '';
+    const out = {
+      m: store,
+      d: isoDate(r.d ?? r.date),
       sub: num(r.sub ?? r.subtotal),
       tax: num(r.tax ?? r.tax_total),
-      tot: num(r.tot ?? r.total),
-      pay: r.pay ?? r.payment ?? 'credit',
-      items: items.map(i => ({
-        n: i.n ?? i.name ?? '',
-        a: num(i.a ?? i.amount ?? i.price) || 0,
-        q: num(i.q ?? i.qty) || undefined,
-        u: i.u ?? (i.unit && i.unit !== 'each' ? i.unit : undefined),
-        t: (i.t ?? i.taxable) === 0 || (i.t ?? i.taxable) === false ? 0 : ((i.t ?? i.taxable) == null ? undefined : 1),
-        c: i.c ?? i.category ?? 'other',
-      })),
+      tot: num(r.tot ?? r.total ?? r.amount_paid),
+      pay: String(r.pay ?? r.payment ?? 'credit').toLowerCase(),
+      items: items.map(i => {
+        const name = i.n ?? i.name ?? i.description ?? '';
+        const mem = remembered(store, name);
+        const tv = i.t ?? i.taxable;
+        return {
+          n: name,
+          a: num(i.a ?? i.amount ?? i.price ?? i.total) || 0,
+          q: num(i.q ?? i.qty ?? i.quantity) || undefined,
+          u: i.u ?? (i.unit && i.unit !== 'each' ? i.unit : undefined),
+          t: tv === 0 || tv === false ? 0 : tv == null ? (mem ? (mem.taxable === false ? 0 : 1) : undefined) : 1,
+          c: validCat(i.c ?? i.category) || (mem && validCat(mem.cat)) || 'other',
+        };
+      }),
     };
+    // Receipt-level extras some chatbots add instead of per-item lines
+    const sum = () => out.items.reduce((s2, i) => s2 + (i.a || 0), 0);
+    const disc = Math.abs(num(r.discount ?? r.discounts ?? r.savings) || 0);
+    const target = out.sub ?? (out.tot != null ? out.tot - (out.tax || 0) : null);
+    if (disc > 0 && target != null && Math.abs(sum() - disc - target) < 0.05) {
+      const byCat = {}; out.items.forEach(i => { byCat[i.c] = (byCat[i.c] || 0) + (i.a || 0); });
+      const topCat = Object.keys(byCat).sort((x, y) => byCat[y] - byCat[x])[0] || 'other';
+      out.items.push({ n: 'Discounts / coupons', a: -disc, c: topCat, t: 0 });
+    }
+    const tip = num(r.tip) || 0, fees = num(r.fees ?? r.fee) || 0;
+    if (tip > 0) out.items.push({ n: 'Tip', a: tip, c: out.items.find(i => i.c === 'dining') ? 'dining' : (out.items[0]?.c || 'dining'), t: 0 });
+    if (fees > 0) out.items.push({ n: 'Fees', a: fees, c: out.items[0]?.c || 'other', t: 0 });
+    if (out.tax === 0) out.items.forEach(i => { i.t = 0; });
+    return out;
   });
 }
 
