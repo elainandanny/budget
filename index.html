@@ -5616,6 +5616,7 @@ Items:
 - VOID: a voided line and its matching negative line cancel out — leave both out.
 - Detail lines under an item ("2.13 lb @ $1.99/lb", "NET: 2.51 @@ 1.49/lb", "3 @ $0.99", "2@ .49") belong to that item; use them to match the item to its price when the price sits on a neighboring line.
 - q: count (a leading "3 SCALLION" or "3 @" means 3; default 1). Weight-priced: q = weight, u = "lb" (or oz/kg); omit u otherwise.
+- Restaurant tips: if a card slip has a printed or HANDWRITTEN tip (Tip/Gratuity/Tips written in), add one item n="Tip", a = that tip, t = 0, c = the meal's category, and set tot = the final handwritten/printed Total charged (meal + tip). Ignore the suggested-gratuity tables (18%/20%/22%). If no tip was filled in, add none. Kitchen ticket + card slip of the same meal = ONE receipt; don't list items twice.
 - Never list subtotal, tax, total, balance, payment, change, savings, item-count or member lines as items.
 - t: tax flag, printed left or right of the line. Costco A=taxable, E/F=exempt. BJ's T=taxable, N=not. Elsewhere T/TX/* = taxable, F/E = food/exempt. If the printed tax is 0, every t = 0. Unsure → 1.
 - c: one of ${cats}. Tips go in the meal's category.
@@ -9639,8 +9640,9 @@ items (one per purchased line, in order):
 - q = count if more than 1, or the weight for weight-priced lines; u = "lb"/"oz"/"kg" only for weight-priced lines
 - t = 1 taxable, 0 not. Costco: A = taxable, E/F = exempt. Elsewhere T/TX/* = taxable, F/E = food/exempt. If tax is 0, every t = 0.
 - c = one of: ${cats}
+- Restaurant tip (printed or HANDWRITTEN on the card slip): add one item n="Tip", a = the tip, t = 0, c = the meal's category, and tot = final Total charged (meal + tip). Ignore suggested-gratuity tables (18%/20%/22%). No tip filled in → add none. A kitchen ticket + card slip of one meal is ONE receipt; don't list items twice.
 - VOID lines and their matching negative line cancel out — leave both out.
-Check before answering: items add up to sub, and sub + tax = tot. Use straight quotes ("), not curly ones.`;
+Check before answering: items add up to sub (or items + tax = tot when a tip is included), and sub + tax = tot when there is no tip. Use straight quotes ("), not curly ones.`;
 }
 async function receiptCopyBrief(btn) {
   const text = receiptBriefText();
