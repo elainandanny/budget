@@ -5611,7 +5611,7 @@ function receiptSystemPrompt() {
   return `Extract every purchased line from the receipt and call the receipt tool. The image may be rotated or upside down.
 
 Items:
-- n: readable English name (skip Chinese/other-language duplicate lines and SKU numbers). Expand abbreviations only when obvious (EBWMNWFFLTOP → Eddie Bauer Women's Waffle Top), else keep as printed.
+- n: readable English product name in Title Case (skip Chinese/other-language duplicate lines and SKU numbers). Expand receipt abbreviations into plain words (SPAM LO-SALT → Spam Low Sodium, EBWMNWFFLTOP → Eddie Bauer Women's Waffle Top). Kirkland Signature items always start with "KS" (KIRKLAND SIG DISH PACS → KS Dish Pacs; never write out "Kirkland Signature"). If truly unreadable, keep as printed.
 - a: the line's charged amount. If a discount line follows the item ("Discount -0.75", "Qty Pkg Disc. -$0.11", "0000407069 / 1938012 5.00-S", "3.00-"), subtract it. "Regular Price X, You saved Y" lines are info only — the item's price is already reduced.
 - VOID: a voided line and its matching negative line cancel out — leave both out.
 - Detail lines under an item ("2.13 lb @ $1.99/lb", "NET: 2.51 @@ 1.49/lb", "3 @ $0.99", "2@ .49") belong to that item; use them to match the item to its price when the price sits on a neighboring line.
@@ -9634,7 +9634,7 @@ function receiptBriefText() {
 
 m = store, d = date YYYY-MM-DD, sub = printed SUBTOTAL (null if none), tax = printed TAX (null if none), tot = amount paid, pay = credit | debit | cash | other.
 items (one per purchased line, in order):
-- n = readable English name (skip SKU numbers and non-English duplicate lines)
+- n = readable English product name in Title Case, abbreviations expanded into plain words (SPAM LO-SALT → Spam Low Sodium); Kirkland Signature items start with "KS" (e.g. KS Dish Pacs); skip SKU numbers and non-English duplicate lines
 - a = amount charged for the line AFTER its own discount/coupon line ("2.00-", "Discount -0.75", "Qty Pkg Disc.", "/1234567 5.00-"). Never list discount, subtotal, tax, total, payment, savings or "You saved" lines as items. "Regular price X, you saved Y" is info only — the printed price is already reduced.
 - q = count if more than 1, or the weight for weight-priced lines; u = "lb"/"oz"/"kg" only for weight-priced lines
 - t = 1 taxable, 0 not. Costco: A = taxable, E/F = exempt. Elsewhere T/TX/* = taxable, F/E = food/exempt. If tax is 0, every t = 0.
