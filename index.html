@@ -5628,19 +5628,22 @@ function receiptTool() {
   return {
     name: 'receipt',
     description: 'Record the parsed receipt.',
+    strict: true,
     input_schema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         m:   { type: 'string', description: 'merchant' },
-        d:   { type: ['string', 'null'] },
-        sub: { type: ['number', 'null'] },
-        tax: { type: ['number', 'null'] },
-        tot: { type: ['number', 'null'] },
+        d:   { anyOf: [{ type: 'string' }, { type: 'null' }] },
+        sub: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+        tax: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+        tot: { anyOf: [{ type: 'number' }, { type: 'null' }] },
         pay: { type: 'string', enum: ['credit', 'debit', 'cash', 'other'] },
         items: {
           type: 'array',
           items: {
             type: 'object',
+            additionalProperties: false,
             properties: {
               n: { type: 'string' },
               a: { type: 'number' },
@@ -5653,7 +5656,7 @@ function receiptTool() {
           },
         },
       },
-      required: ['m', 'tot', 'items'],
+      required: ['m', 'd', 'sub', 'tax', 'tot', 'pay', 'items'],
     },
   };
 }
@@ -5827,26 +5830,34 @@ function receiptRotate() {
 async function receiptCallClaude(model, parts, feedback) {
   const { data: { session } } = await supabaseClient.auth.getSession();
   const content = parts.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }));
-  content.push({ type: 'text', text: (parts.length > 1 ? `${parts.length} overlapping parts of one receipt, top to bottom.` : 'Parse this receipt.') + (feedback ? '\n\n' + feedback : '') });
+  content.push({ type: 'text', text: (parts.length > 1 ? `${parts.length} overlapping parts of one receipt, top to bottom.` : 'Parse this receipt and call the receipt tool.') + (feedback ? '\n\n' + feedback : '') });
 
-  const response = await fetch(RECEIPT_ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-    body: JSON.stringify({
-      model,
-      max_tokens: 4096, // only pay for what's used; a low cap silently dropped items on long receipts
-      system: receiptSystemPrompt(),
-      tools: [receiptTool()],
-      tool_choice: { type: 'tool', name: 'receipt' },
-      messages: [{ role: 'user', content }],
-    }),
+  const body = JSON.stringify({
+    model,
+    max_tokens: 8192, // thinking tokens count toward this on Sonnet 5.x
+    system: receiptSystemPrompt(),
+    tools: [receiptTool()],
+    tool_choice: { type: 'auto' }, // Sonnet 5.x rejects forced tool use
+    output_config: { effort: 'low' },
+    messages: [{ role: 'user', content }],
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.type === 'error' || data.error) {
-    throw new Error(data?.error?.message || data?.message || `Request failed (${response.status})`);
+  let data = {}, block = null;
+  for (let attempt = 0; attempt < 3 && !block; attempt++) {
+    const response = await fetch(RECEIPT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+      body,
+    });
+    data = await response.json().catch(() => ({}));
+    if (!response.ok || data.type === 'error' || data.error) {
+      const retryable = response.status === 429 || response.status === 529;
+      if (retryable && attempt < 2) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue; }
+      throw new Error(data?.error?.message || data?.message || `Request failed (${response.status})`);
+    }
+    block = (data.content || []).find(b => b.type === 'tool_use' && b.input);
+    // schema_enforcement_failed / max_tokens before the tool call: just try again
   }
-  const block = (data.content || []).find(b => b.type === 'tool_use');
-  if (!block?.input) throw new Error('Could not read this receipt. Try a clearer photo.');
+  if (!block) throw new Error('Could not read this receipt. Try a clearer photo.');
   return { raw: block.input, truncated: data.stop_reason === 'max_tokens', usage: data.usage, model };
 }
 
